@@ -106,12 +106,10 @@ The original project description, features, license and usage information are
 preserved below, including its historical release information.
 
 ---
+[![Build](https://github.com/aranym/aranym/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/aranym/aranym/actions/workflows/build.yml)
 
-[![Build Status](https://travis-ci.org/aranym/aranym.svg?branch=master)](https://travis-ci.org/aranym/aranym)
-[![Build status](https://ci.appveyor.com/api/projects/status/buvngw1mdtdo28ri/branch/master?svg=true)](https://ci.appveyor.com/project/th-otto/aranym/branch/master)
-
-Latest snapshot: [![Download](https://api.bintray.com/packages/aranym/aranym-files/snapshots/images/download.svg) ](https://bintray.com/aranym/aranym-files/snapshots/_latestVersion#files)
-Latest release: [![Download](https://api.bintray.com/packages/aranym/aranym-files/releases/images/download.svg) ](https://bintray.com/aranym/aranym-files/releases/_latestVersion#files)
+Latest snapshot: [development snapshot](https://github.com/aranym/aranym/releases/tag/snapshot) (built from every commit to master)
+Latest release: [latest release](https://github.com/aranym/aranym/releases/latest)
 
 <a alt="Get it from the Snap Store" href="https://snapcraft.io/aranym"><img alt="Get it from the Snap Store" src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" width="100"></a>
 

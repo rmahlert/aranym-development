@@ -1,6 +1,6 @@
 # generic defines used by all distributions.
 #
-%define ver                     1.1.0
+%define ver                     1.2.0
 %define aver                    1-19-c2e
 
 #
@@ -275,7 +275,6 @@ BuildRequires:                          libSDL-devel >= 1.2.12
 BuildRequires:                          libSDL_image-devel >= 1.2.5
 %endif
 %if %{suse_version} >= 1200
-BuildRequires:                          libOSMesa-devel
 %define with_nfosmesa                   1
 %endif
 BuildRequires:                          zlib-devel >= 1.2.3

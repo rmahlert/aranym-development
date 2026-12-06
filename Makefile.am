@@ -39,7 +39,7 @@ version_date.h:
 		echo '#define VERSION_DATE " " RELEASE_DATE " (release)"'; \
 	  elif test -d "$(top_srcdir)/.git"; then \
 		echo '/* generated from git log */'; \
-		cd "$(top_srcdir)" && git log -n 1 --pretty=format:'#define VERSION_DATE " %ad (git:%h)"%n' --date=format:%Y/%m/%d; \
+		cd "$(top_srcdir)" && git log -n 1 --pretty=format:'#define VERSION_DATE "-dev %ad (git:%h)"%n' --date=format:%Y/%m/%d; \
 	  else \
 		echo '/* generated from local source */'; \
 		echo '#define VERSION_DATE " " __DATE__ " (local)"'; \
@@ -59,6 +59,7 @@ install-data-local:
 	$(INSTALL_DATA) $(top_srcdir)/BUGS $(DESTDIR)$(docdir)/BUGS
 	$(INSTALL_DATA) $(top_srcdir)/INSTALL $(DESTDIR)$(docdir)/INSTALL
 	$(INSTALL_DATA) $(top_srcdir)/doc/config $(DESTDIR)$(docdir)/config
+	$(INSTALL_DATA) $(top_srcdir)/doc/keymap $(DESTDIR)$(docdir)/keymap
 	$(INSTALL_DATA) $(top_srcdir)/atari/newdesk.inf $(DESTDIR)$(pkgdatadir)/atari/newdesk.inf
 	$(INSTALL_DATA) $(top_srcdir)/atari/mmusetup.cnf $(DESTDIR)$(pkgdatadir)/atari/mmusetup.cnf
 	$(INSTALL_DATA) $(top_srcdir)/atari/hostfs/bdconfig.sys $(DESTDIR)$(pkgdatadir)/atari/hostfs/bdconfig.sys

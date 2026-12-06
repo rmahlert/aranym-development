@@ -420,6 +420,8 @@ case "$host_cpu" in
 	fi
 	;;
   sparc* ) CPU_TYPE=sparc HAVE_SPARC=true;;
+  dnl 64-bit ARM (Apple Silicon reports arm64); must come before arm*,
+  dnl which is the 32-bit ARM with its own JIT
   aarch64* | arm64* ) CPU_TYPE=aarch64 HAVE_AARCH64=true;;
   arm* ) CPU_TYPE=arm HAVE_ARM=true
   	;;
@@ -625,7 +627,9 @@ case "$host_os" in
 		ARANYM_CHECK_FRAMEWORK(CoreFoundation, [#include <CoreFoundation/CoreFoundation.h>])
 		ARANYM_CHECK_FRAMEWORK(IOKit, [#include <IOKit/IOKitLib.h>])
 		ARANYM_CHECK_FRAMEWORK(Security, [#include <Security/Security.h>])
-		        
+		dnl and link them (only the Xcode project did so far)
+		LIBS="$LIBS $AppKit_LIBS $CoreFoundation_LIBS $IOKit_LIBS $Security_LIBS"
+
         dnl We (Mac OS X target) don't want to use PKG_CONFIG even if it exists (e.g. in /opt)
         PKG_CONFIG=""
         
@@ -1568,13 +1572,41 @@ if [[ "x$WANT_JIT" = "xyes" -a "x$CAN_JIT" = "xyes" ]]; then
      # globals and helpers with 32-bit displacements.  Pin it low instead.
      # Stay large-address-aware so big TT-RAM sizes still fit.
      LDFLAGS="$LDFLAGS -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va"
+  elif test "$OS_TYPE" = cygwin && $HAVE_X86_64; then
+     # The JIT addresses its data with 32-bit displacements, so the
+     # executable must be loaded low (Cygwin's default is above 4 GB)
+     # and must not be relocated elsewhere by ASLR
+     AC_MSG_CHECKING([how to link at a low image base])
+     SAVED_LDFLAGS="$LDFLAGS"
+     LDFLAGS="$SAVED_LDFLAGS -Wl,--image-base=0x10000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va"
+     AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([--image-base --disable-dynamicbase])], [
+       # older binutils have no --disable-dynamicbase (and no ASLR by default)
+       LDFLAGS="$SAVED_LDFLAGS -Wl,--image-base=0x10000000"
+       AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([--image-base])], [
+         LDFLAGS="$SAVED_LDFLAGS"
+         AC_MSG_RESULT([unknown])
+         AC_MSG_WARN([cannot force the image base; the JIT may not work])
+       ])
+     ])
   elif test "$OS_TYPE" = darwin && $HAVE_X86_64; then
      LDFLAGS="$LDFLAGS -Wl,-no_pie -Wl,-pagezero_size,0x1000 -Wl,-segaddr,__TEXT,0x10000000"
   elif $HAVE_X86_64; then
      # Force text address; needed at least on ArchLinux
      # where it is otherwise set to a high memory address
      # which is not in the range for the JIT addressing scheme
-     LDFLAGS="$LDFLAGS -Wl,-Ttext-segment=0x10000000"
+     AC_MSG_CHECKING([how to link at a low text address])
+     SAVED_LDFLAGS="$LDFLAGS"
+     LDFLAGS="$SAVED_LDFLAGS -Wl,-Ttext-segment=0x10000000"
+     AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([-Ttext-segment])], [
+       # LLVM lld has no -Ttext-segment; it sets the address of a non-PIE
+       # executable with --image-base
+       LDFLAGS="$SAVED_LDFLAGS -no-pie -Wl,--image-base=0x10000000"
+       AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([-no-pie --image-base])], [
+         LDFLAGS="$SAVED_LDFLAGS"
+         AC_MSG_RESULT([unknown])
+         AC_MSG_WARN([cannot force the text address; the JIT may not work])
+       ])
+     ])
   fi
 else
   WANT_JIT=no
@@ -1841,10 +1873,10 @@ fi
 dnl Remove the "-g" option if set for GCC.
 if [[ "x$GCC" = "xyes" ]]; then
   if test "$ac_test_CFLAGS" != set; then
-    CFLAGS=`echo $CFLAGS | sed -e 's/-g\b//g'`
+    CFLAGS=`echo " "$CFLAGS" " | sed -e 's/ -g / /g' -e 's/ -g / /g' -e 's/^ //' -e 's/ $//'`
   fi
   if test "$ac_test_CXXFLAGS" != set; then
-    CXXFLAGS=`echo $CXXFLAGS | sed -e 's/-g\b//g'`
+    CXXFLAGS=`echo " "$CXXFLAGS" " | sed -e 's/ -g / /g' -e 's/ -g / /g' -e 's/^ //' -e 's/ $//'`
   fi
 fi
 if [[ "x$WANT_NATDEBUG" = "xyes" ]]; then
@@ -2018,12 +2050,14 @@ fi
 if test "$have_framework_SDL2_image" = yes ; then
 	ARANYM_CHECK_FRAMEWORK_LOCATION(SDL2_image)
 	SDL_CFLAGS="$SDL_CFLAGS -I$SDL2_image_LOCATION/Headers"
+	SDL_LIBS="$SDL_LIBS -framework SDL2_image"
 	BUNDLE_FRAMEWORKS="$BUNDLE_FRAMEWORKS $SDL2_image_LOCATION"
 	have_sdlimage_lib=yes
 	have_sdlimage_h=yes
 elif test "$have_framework_SDL_image" = yes ; then
 	ARANYM_CHECK_FRAMEWORK_LOCATION(SDL_image)
 	CPPFLAGS="$CPPFLAGS -I$SDL_image_LOCATION/Headers"
+	SDL_LIBS="$SDL_LIBS -framework SDL_image"
 	BUNDLE_FRAMEWORKS="$BUNDLE_FRAMEWORKS $SDL_image_LOCATION"
 	have_sdlimage_lib=yes
 	have_sdlimage_h=yes
@@ -2141,7 +2175,7 @@ if [[ "$WANT_LILO" = "yes" -o "$WANT_NETBSD" = "yes" ]]; then
 
 	# Fallback to autoconf (helps in Ubuntu 10.04 LTS)
 	if test "$have_zlib" = "no"; then
-		AC_CHECK_LIB(z, gzopen, [have_zlib=yes], [have_zlib=no])
+		AC_CHECK_LIB(z, gzopen, [have_zlib=yes; ZLIB_LIBS=-lz], [have_zlib=no])
 	fi
 
 	if test "$have_zlib" = "yes"; then
