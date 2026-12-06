@@ -8,10 +8,15 @@
 # libslirp DLLs came to be missing from them.  This script is the
 # reproducible path for a Linux cross-build.
 #
+# It also packages a native Cygwin build: give DLL_PATH=/usr/bin so the
+# cyg*.dll runtimes are found, and MAKENSIS for the Windows NSIS.
+#
 # Usage: tools/build-windows-dist.sh [build-dir]
 #
 # Environment:
 #   MINGW_ROOT       prefix holding the MinGW DLLs (default /tmp/mingw)
+#   DLL_PATH         more DLL directories, separated by colons
+#   MAKENSIS         makensis to run (default: makensis from PATH)
 #   PORTMIDI_PREFIX  verified prefix built with tools/build-portmidi.py
 #   EASYARAMINT_DIR  optional EasyARAnyM drives to include as a component
 #   OUTPUT_DIR       where to write the packages (default dist/windows)
@@ -77,7 +82,7 @@ if ! type "$package_objdump" > /dev/null 2>&1; then
 fi
 if ! "$package_objdump" -p "$exe" 2>/dev/null |
 	sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' |
-	grep -Eiq '^libslirp-[0-9]+\.dll$'; then
+	grep -Eiq '^(lib|cyg)slirp-[0-9]+\.dll$'; then
 	echo "$0: $exe does not import the SLIRP runtime" >&2
 	echo "$0: refusing to package a Windows build whose SLIRP option cannot work" >&2
 	exit 1
@@ -101,8 +106,9 @@ if ! type "$package_strip" > /dev/null 2>&1; then
 	echo "$0: $package_strip not found; cannot prepare release binaries" >&2
 	exit 1
 fi
-if ! type makensis > /dev/null 2>&1; then
-	echo "$0: makensis not found; install nsis" >&2
+: "${MAKENSIS:=makensis}"
+if ! type "$MAKENSIS" > /dev/null 2>&1; then
+	echo "$0: $MAKENSIS not found; install nsis" >&2
 	exit 1
 fi
 
@@ -145,6 +151,9 @@ sed -e 's/^/  /' "$work/dll-list"
 # PE files can make makensis fail while compressing them.
 for f in "$stage"/*.exe "$stage"/*.dll; do
 	test -f "$f" || continue
+	# Cygwin ships its DLLs stripped, and cygwin1.dll has sections that
+	# must stay as they are
+	case ${f##*/} in cyg*.dll) continue ;; esac
 	"$package_strip" --strip-unneeded "$f"
 done
 
@@ -291,14 +300,19 @@ cp "$root/tools/aranym.nsi" "$stage/aranym.nsi"
 for f in "$root"/tools/*.nsh; do
 	test -f "$f" && cp "$f" "$stage/"
 done
-( cd "$stage" && makensis -V2 -NOCD \
+installer="$work/$name-setup.exe"
+# a Windows makensis, as a Cygwin build uses, needs a Windows path
+case $MAKENSIS in
+*.exe | *.EXE) installer=$(cygpath -w "$installer") ;;
+esac
+( cd "$stage" && "$MAKENSIS" -V2 -NOCD \
 	-DVER_MAJOR="$major" -DVER_MINOR="$minor" -DVER_MICRO="$micro" \
 	$easy_define \
     $tap_define \
     $preserve_define \
     -DRELEASE_LABEL="${RELEASE_LABEL:- (Unofficial)}" \
     -DEASY_DATA_VERSION="${EASY_DATA_VERSION:-EasyMiNT}" \
-	-DOUTFILE="$work/$name-setup.exe" \
+	-DOUTFILE="$installer" \
 	aranym.nsi )
 
 # Publish only after both artifacts have been built successfully.

@@ -121,6 +121,18 @@ jobs:
           cp /tmp/modern040/provenance.json "$dist/modern040-build.json"
         fi
         ls -l "$dist"
+    - name: Build the installer
+      if: matrix.variant == 'jit'
+      run: |
+        nsis=
+        for f in "/cygdrive/c/Program Files (x86)/NSIS/makensis.exe" "/cygdrive/c/Program Files/NSIS/makensis.exe"; do
+          if test -f "$f"; then nsis=$f; break; fi
+        done
+        test -n "$nsis" || { echo "::error::NSIS is not installed on the runner"; exit 1; }
+        MAKENSIS="$nsis" DLL_PATH=/usr/bin:/tmp/portmidi/bin PORTMIDI_PREFIX=/tmp/portmidi \
+          OUTPUT_DIR="$PWD/build/windows-dist" VERSION_SUFFIX=-unofficial-cygwin \
+          RELEASE_LABEL=' (Unofficial, Cygwin)' sh tools/build-windows-dist.sh "$PWD"
+        ls -l build/windows-dist
     # after the Cygwin build: setup-python exports PKG_CONFIG_PATH for its own Python
     - uses: actions/setup-python@v5
       with:
@@ -150,6 +162,33 @@ jobs:
       run: |
         python tests/macos-slirp/run.py --windows-emulator build/aranym-cygwin/aranym.exe --firmware build/aranym-cygwin/aranym/emutos-aranym.img --architecture x86_64 --require-jit --fpu-jit --output build/windows-evidence/network
         if ($LASTEXITCODE -ne 0) { throw 'Windows JIT SLIRP test failed' }
+    - name: Install, upgrade and uninstall on the runner
+      if: matrix.variant == 'jit'
+      shell: pwsh
+      run: |
+        $dir = 'C:\ARAnyMCygwinTest'
+        $installer = Get-Item build/windows-dist/*-setup.exe
+        $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
+        foreach ($f in 'aranym.exe', 'cygwin1.dll', 'libportmidi.dll', 'SDL2.dll', 'aranym\emutos-aranym.img', 'uninstall-aranym.exe') {
+          if (-not (Test-Path (Join-Path $dir $f))) { throw "$f was not installed" }
+        }
+        Get-ChildItem $dir | Format-Table Name, Length
+        & "$dir\aranym.exe" --midi-list
+        if ($LASTEXITCODE -ne 0) { throw 'Installed MIDI listing failed' }
+        python tests/macos-slirp/run.py --windows-emulator "$dir/aranym.exe" --firmware "$dir/aranym/emutos-aranym.img" --architecture x86_64 --require-jit --fpu-jit --output build/windows-evidence/installed-network
+        if ($LASTEXITCODE -ne 0) { throw 'Installed JIT SLIRP test failed' }
+        # an upgrade keeps the user's configuration
+        $config = Join-Path $env:USERPROFILE 'aranym\config'
+        Add-Content $config '# kept across upgrades'
+        $before = (Get-FileHash $config -Algorithm SHA256).Hash
+        $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "Upgrade exited $($process.ExitCode)" }
+        if ((Get-FileHash $config -Algorithm SHA256).Hash -ne $before) { throw 'Upgrade changed the user config' }
+        $process = Start-Process -FilePath "$dir\uninstall-aranym.exe" -ArgumentList '/S', "_?=$dir" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "Uninstaller exited $($process.ExitCode)" }
+        $left = Get-ChildItem $dir -Recurse -File | Where-Object Name -ne 'uninstall-aranym.exe'
+        if ($left) { $left | Format-Table FullName; throw 'Uninstall left program files behind' }
     - name: Retain build diagnostics and test evidence
       if: always()
       uses: actions/upload-artifact@v4
@@ -163,3 +202,8 @@ jobs:
       with:
         name: aranym-windows-x86_64-cygwin-${{ matrix.variant }}-${{ github.sha }}
         path: build/aranym-cygwin/
+    - uses: actions/upload-artifact@v4
+      if: matrix.variant == 'jit'
+      with:
+        name: aranym-windows-x86_64-cygwin-setup-${{ github.sha }}
+        path: build/windows-dist/

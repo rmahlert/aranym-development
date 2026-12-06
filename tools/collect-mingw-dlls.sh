@@ -11,6 +11,8 @@
 #   OBJDUMP           cross objdump to read import tables with
 #   MINGW_TOOL_PREFIX toolchain prefix used to derive OBJDUMP
 #   MINGW_CXX         cross C++ compiler used to locate its runtime DLLs
+#   DLL_PATH          more directories to search, separated by colons;
+#                     a Cygwin build gives /usr/bin for its cyg*.dll
 #
 # Dependencies are resolved by reading PE import tables rather than from a
 # hardcoded list, so a new library (libslirp, and the glib chain behind it)
@@ -85,7 +87,11 @@ while test -s "$work/todo"; do
 		echo "$lower" >> "$work/seen"
 
 		found=
-		for d in "$curdir" "$MINGW_ROOT/bin" "$MINGW_ROOT/lib"; do
+		saved_ifs=$IFS
+		IFS=:
+		set -- "$curdir" "$MINGW_ROOT/bin" "$MINGW_ROOT/lib" ${DLL_PATH:-}
+		IFS=$saved_ifs
+		for d in "$@"; do
 			if test -f "$d/$dep"; then
 				found="$d/$dep"
 				break
@@ -112,7 +118,7 @@ while test -s "$work/todo"; do
 done
 
 if test -s "$work/missing"; then
-	echo "$0: unresolved DLL dependencies (not found under $MINGW_ROOT):" >&2
+	echo "$0: unresolved DLL dependencies (not found under $MINGW_ROOT${DLL_PATH:+ or $DLL_PATH}):" >&2
 	sort -u "$work/missing" | sed -e 's/^/  /' >&2
 	echo "$0: the resulting package would not start on a clean Windows system" >&2
 	exit 1
