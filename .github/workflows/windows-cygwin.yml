@@ -196,8 +196,12 @@ jobs:
         if ((Get-FileHash $config -Algorithm SHA256).Hash -ne $before) { throw 'Upgrade changed the user config' }
         $process = Start-Process -FilePath "$dir\uninstall-aranym.exe" -ArgumentList '/S', "_?=$dir" -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw "Uninstaller exited $($process.ExitCode)" }
-        $left = Get-ChildItem $dir -Recurse -File | Where-Object Name -ne 'uninstall-aranym.exe'
-        if ($left) { $left | Format-Table FullName; throw 'Uninstall left program files behind' }
+        # the installer keeps user-owned files (config, EmuTOS image, the network
+        # setup folder) on purpose; executables and DLLs must all be gone
+        $files = Get-ChildItem $dir -Recurse -File | Where-Object Name -ne 'uninstall-aranym.exe'
+        'Kept after uninstall:'; $files | ForEach-Object { '  ' + $_.FullName }
+        $left = $files | Where-Object Extension -in '.exe', '.dll'
+        if ($left) { throw "Uninstall left program files behind: $($left.Name -join ', ')" }
     - name: Retain build diagnostics and test evidence
       if: always()
       uses: actions/upload-artifact@v4
