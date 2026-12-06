@@ -27,7 +27,7 @@ jobs:
     - uses: cygwin/cygwin-install-action@v4
       with:
         packages: >-
-          autoconf automake make gcc-core gcc-g++ pkg-config git curl bzip2
+          autoconf automake make gcc-core gcc-g++ pkg-config git curl bzip2 patch
           libusb1.0-devel zlib-devel libjpeg-devel libglib2.0-devel meson ninja
           mingw64-x86_64-SDL2 mingw64-x86_64-SDL2_image zip
     - name: Build pinned SLIRP
@@ -36,6 +36,8 @@ jobs:
         curl -L --fail --retry 3 -o build/dependency-source/libslirp-v4.9.1.tar.bz2 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.1/libslirp-v4.9.1.tar.bz2
         echo '3caff6e2de445f4995629d4929c55419f661b2b1d14f12481e155a71c1e8f811  build/dependency-source/libslirp-v4.9.1.tar.bz2' | sha256sum -c -
         tar -xjf build/dependency-source/libslirp-v4.9.1.tar.bz2 -C build
+        # host DNS from Windows through Cygwin's resolver instead of /etc/resolv.conf
+        patch -p1 -d build/libslirp-v4.9.1 < tools/libslirp-4.9.1-cygwin-dns.patch
         meson setup build/slirp-build build/libslirp-v4.9.1 --prefix=/usr --libdir=lib --buildtype=release
         ninja -C build/slirp-build
         ninja -C build/slirp-build install

@@ -1,0 +1,53 @@
+--- a/src/slirp.c
++++ b/src/slirp.c
+@@ -365,7 +365,49 @@
+                                   scope_id, &dns6_scope_id, &dns6_addr_time);
+ }
+ 
+-#else // !defined(_WIN32) && !defined(__APPLE__)
++#elif defined(__CYGWIN__)
++
++/*
++ * Cygwin normally has no /etc/resolv.conf: its resolver takes the DNS
++ * servers from Windows when the file is missing. It keeps the classic
++ * BIND state, which lists IPv4 servers only.
++ */
++#include <resolv.h>
++
++int get_dns_addr(struct in_addr *pdns_addr)
++{
++    struct __res_state state;
++    int i, ret = -1;
++
++    if (dns_addr.s_addr != 0 && (curtime - dns_addr_time) < TIMEOUT_DEFAULT) {
++        *pdns_addr = dns_addr;
++        return 0;
++    }
++    memset(&state, 0, sizeof(state));
++    if (res_ninit(&state) != 0) {
++        return -1;
++    }
++    for (i = 0; i < state.nscount && i < MAXNS; i++) {
++        if (state.nsaddr_list[i].sin_addr.s_addr != INADDR_ANY) {
++            *pdns_addr = state.nsaddr_list[i].sin_addr;
++            dns_addr = *pdns_addr;
++            dns_addr_time = curtime;
++            ret = 0;
++            break;
++        }
++    }
++    res_nclose(&state);
++    return ret;
++}
++
++int get_dns6_addr(struct in6_addr *pdns6_addr, uint32_t *scope_id)
++{
++    (void)pdns6_addr;
++    (void)scope_id;
++    return -1;
++}
++
++#else // !defined(_WIN32) && !defined(__APPLE__) && !defined(__CYGWIN__)
+ 
+ #if defined(__HAIKU__)
+ #define RESOLV_CONF_PATH "/boot/system/settings/network/resolv.conf"
