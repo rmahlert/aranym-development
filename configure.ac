@@ -1615,6 +1615,15 @@ else
   JITSRCS=""
   GENJITSRCS=""
 fi
+dnl The x86 JIT here is the WinUAE-derived backend, which builds only with
+dnl the modern040 core (compemu.h stops the build otherwise).  Say so now
+dnl instead of failing halfway through make.
+if test "x$WANT_JIT" = xyes && test "x$WANT_MODERN040" != xyes && { $HAVE_I386 || $HAVE_X86_64; }; then
+ AC_MSG_ERROR([the x86 JIT compiler requires the modern040 core on x86-64:
+  build the library with tools/build-modern040-library.py, then configure with
+  --enable-modern040-core --with-modern040-library=/absolute/path/libmodern040.a,
+  or configure without --enable-jit-compiler])
+fi
 if test "x$WANT_MODERN040" = xyes; then
  if ! $HAVE_X86_64 || test "x$WANT_JIT" != xyes || test "x$WANT_MMU" != xno; then
   AC_MSG_ERROR([modern040 requires x86-64 JIT and no legacy FULLMMU; its core owns guest paging])
