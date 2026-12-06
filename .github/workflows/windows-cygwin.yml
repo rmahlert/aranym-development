@@ -10,9 +10,17 @@ permissions:
   contents: read
 jobs:
   cygwin:
-    name: Windows x86-64 Cygwin interpreter and SLIRP
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - variant: interpreter
+          title: interpreter and SLIRP
+        - variant: jit
+          title: modern040 JIT, FPU JIT and SLIRP
+    name: Windows x86-64 Cygwin ${{ matrix.title }}
     runs-on: windows-2022
-    timeout-minutes: 75
+    timeout-minutes: 90
     defaults:
       run:
         shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
@@ -24,12 +32,18 @@ jobs:
       shell: pwsh
       run: git config --global core.autocrlf false
     - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      if: matrix.variant == 'jit'
+      with:
+        repository: tonioni/WinUAE
+        ref: d82bc2549f27943d11dc59482d5388daf1c0f337
+        path: build/winuae
     - uses: cygwin/cygwin-install-action@v4
       with:
         packages: >-
           autoconf automake make gcc-core gcc-g++ pkg-config git curl bzip2 patch
           libusb1.0-devel zlib-devel libjpeg-devel libglib2.0-devel meson ninja
-          mingw64-x86_64-SDL2 mingw64-x86_64-SDL2_image zip
+          mingw64-x86_64-SDL2 mingw64-x86_64-SDL2_image zip python3
     - name: Build pinned SLIRP
       run: |
         mkdir -p build/dependency-source
@@ -41,16 +55,28 @@ jobs:
         meson setup build/slirp-build build/libslirp-v4.9.1 --prefix=/usr --libdir=lib --buildtype=release
         ninja -C build/slirp-build
         ninja -C build/slirp-build install
-    - name: Configure and build the interpreter with SLIRP
+    - name: Build exact modern040 CPU and SoftFloat source
+      if: matrix.variant == 'jit'
+      run: |
+        # both checkouts belong to another (Windows) user
+        git config --global --add safe.directory '*'
+        python3 tools/build-modern040-library.py --output /tmp/modern040 --upstream build/winuae
+    - name: Configure and build
       run: |
         # the checkout belongs to another (Windows) user; git needs it for the version date
         git config --global --add safe.directory "$PWD"
         NO_CONFIGURE=1 ./autogen.sh
-        ./configure --prefix=/usr --enable-usbhost --with-sdl2-prefix="$MINGW_ROOT" --enable-slirp --disable-jit-compiler || { tail -80 config.log; exit 1; }
+        if test '${{ matrix.variant }}' = jit; then
+          cpu='--enable-jit-compiler --enable-jit-fpu --enable-addressing=normal --enable-modern040-core --with-modern040-profile=aranym-modern040-beta1 --with-modern040-library=/tmp/modern040/libmodern040.a'
+        else
+          cpu='--disable-jit-compiler'
+        fi
+        ./configure --prefix=/usr --enable-usbhost --with-sdl2-prefix="$MINGW_ROOT" --enable-slirp $cpu || { tail -80 config.log; exit 1; }
         grep -q '^#define HAVE_SLIRP 1' config.h
         make -j"$(nproc)"
         ls -l aranym.exe
     - name: DSP instruction decoding
+      if: matrix.variant == 'interpreter'
       run: sh tests/dsp/run.sh build/dsp-test
     - name: Package a portable folder with its DLLs
       run: |
@@ -76,26 +102,44 @@ jobs:
           esac
           cp -a "$dll" "$dist/"
         done < build/dlls.txt
+        if test '${{ matrix.variant }}' = jit; then
+          cp /tmp/modern040/provenance.json "$dist/modern040-build.json"
+        fi
         ls -l "$dist"
     # after the Cygwin build: setup-python exports PKG_CONFIG_PATH for its own Python
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
     - name: Guest SLIRP networking and clean shutdown
+      if: matrix.variant == 'interpreter'
       shell: pwsh
       run: |
-        python tests/macos-slirp/run.py --windows-emulator build/aranym-cygwin/aranym.exe --firmware build/aranym-cygwin/aranym/emutos-aranym.img --output build/windows-evidence
+        python tests/macos-slirp/run.py --windows-emulator build/aranym-cygwin/aranym.exe --firmware build/aranym-cygwin/aranym/emutos-aranym.img --output build/windows-evidence/network
         if ($LASTEXITCODE -ne 0) { throw 'Windows SLIRP test failed' }
+    - name: FPU oracle, CPU regressions and hardware-fault recovery
+      if: matrix.variant == 'jit'
+      shell: pwsh
+      run: |
+        python tests/fpu-jit/run.py --emulator build/aranym-cygwin/aranym.exe --firmware data/emutos-macos-reference.img --output build/windows-evidence/fpu --cpu-regression --benchmark
+        if ($LASTEXITCODE -ne 0) { throw 'FPU JIT qualification failed' }
+        python tests/jit-hardware-probe/run.py --emulator build/aranym-cygwin/aranym.exe --firmware data/emutos-macos-reference.img --output build/windows-evidence/hardware --strict-frame
+        if ($LASTEXITCODE -ne 0) { throw 'Hardware fault qualification failed' }
+    - name: Guest JIT with FPU JIT and SLIRP
+      if: matrix.variant == 'jit'
+      shell: pwsh
+      run: |
+        python tests/macos-slirp/run.py --windows-emulator build/aranym-cygwin/aranym.exe --firmware build/aranym-cygwin/aranym/emutos-aranym.img --architecture x86_64 --require-jit --fpu-jit --output build/windows-evidence/network
+        if ($LASTEXITCODE -ne 0) { throw 'Windows JIT SLIRP test failed' }
     - name: Retain build diagnostics and test evidence
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: windows-cygwin-diagnostics-${{ github.sha }}
+        name: windows-cygwin-${{ matrix.variant }}-diagnostics-${{ github.sha }}
         path: |
           config.log
           build/dlls.txt
           build/windows-evidence/
     - uses: actions/upload-artifact@v4
       with:
-        name: aranym-windows-x86_64-cygwin-${{ github.sha }}
+        name: aranym-windows-x86_64-cygwin-${{ matrix.variant }}-${{ github.sha }}
         path: build/aranym-cygwin/

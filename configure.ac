@@ -1628,8 +1628,8 @@ if test "x$WANT_MODERN040" = xyes; then
  if ! $HAVE_X86_64 || test "x$WANT_JIT" != xyes || test "x$WANT_MMU" != xno; then
   AC_MSG_ERROR([modern040 requires x86-64 JIT and no legacy FULLMMU; its core owns guest paging])
  fi
- if test "$OS_TYPE" != linux && test "$OS_TYPE" != mingw && test "$OS_TYPE" != darwin; then
-  AC_MSG_ERROR([modern040 requires Linux, MinGW or Darwin x86-64])
+ if test "$OS_TYPE" != linux && test "$OS_TYPE" != mingw && test "$OS_TYPE" != cygwin && test "$OS_TYPE" != darwin; then
+  AC_MSG_ERROR([modern040 requires Linux, MinGW, Cygwin or Darwin x86-64])
  fi
  AS_CASE([$MODERN040_LIBRARY], [/*], [], [AC_MSG_ERROR([provide an absolute target library path with --with-modern040-library])])
  AS_CASE([$MODERN040_LIBRARY], [*[[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+-]]*], [AC_MSG_ERROR([unsupported character in modern040 library path])])
