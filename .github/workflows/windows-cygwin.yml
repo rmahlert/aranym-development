@@ -67,7 +67,12 @@ jobs:
         git config --global --add safe.directory '*'
         # PortMidi picks its backend from CMake's WIN32, which Cygwin does not set;
         # build it with the MinGW cross compiler, as the MinGW SDL2 is built
+        # CMake prefers gmake, and the only gmake here is Strawberry Perl's native
+        # Windows make, which cannot follow /cygdrive paths: generate for Ninja
+        type -a gmake || true
+        export CMAKE_GENERATOR=Ninja
         python3 tools/build-portmidi.py --source build/portmidi --build-dir /tmp/portmidi-build --prefix /tmp/portmidi --cc x86_64-w64-mingw32-gcc --cxx x86_64-w64-mingw32-g++
+        grep '^CMAKE_MAKE_PROGRAM' /tmp/portmidi-build/CMakeCache.txt
         ls -l /tmp/portmidi/bin /tmp/portmidi/lib
     - name: Build exact modern040 CPU and SoftFloat source
       if: matrix.variant == 'jit'
