@@ -7,8 +7,7 @@ import argparse,hashlib,json,os,shlex,subprocess
 ROOT=Path(__file__).resolve().parent.parent
 PIN='d82bc2549f27943d11dc59482d5388daf1c0f337'
 def sha(p):
-    # hashlib.file_digest needs Python 3.11; Cygwin's python3 can be older
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+    with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',required=True,type=Path)
