@@ -33,6 +33,11 @@ jobs:
       run: git config --global core.autocrlf false
     - uses: actions/checkout@v4
     - uses: actions/checkout@v4
+      with:
+        repository: PortMidi/portmidi
+        ref: 8341a6713842d2374c3aad8998d43b20ad0db435
+        path: build/portmidi
+    - uses: actions/checkout@v4
       if: matrix.variant == 'jit'
       with:
         repository: tonioni/WinUAE
@@ -44,6 +49,7 @@ jobs:
           autoconf automake make gcc-core gcc-g++ pkg-config git curl bzip2 patch
           libusb1.0-devel zlib-devel libjpeg-devel libglib2.0-devel meson ninja
           mingw64-x86_64-SDL2 mingw64-x86_64-SDL2_image zip python3
+          cmake mingw64-x86_64-gcc-core mingw64-x86_64-gcc-g++
     - name: Build pinned SLIRP
       run: |
         mkdir -p build/dependency-source
@@ -55,11 +61,17 @@ jobs:
         meson setup build/slirp-build build/libslirp-v4.9.1 --prefix=/usr --libdir=lib --buildtype=release
         ninja -C build/slirp-build
         ninja -C build/slirp-build install
+    - name: Build pinned PortMidi as a Windows DLL
+      run: |
+        # the checkouts belong to another (Windows) user
+        git config --global --add safe.directory '*'
+        # PortMidi picks its backend from CMake's WIN32, which Cygwin does not set;
+        # build it with the MinGW cross compiler, as the MinGW SDL2 is built
+        python3 tools/build-portmidi.py --source build/portmidi --build-dir /tmp/portmidi-build --prefix /tmp/portmidi --cc x86_64-w64-mingw32-gcc --cxx x86_64-w64-mingw32-g++
+        ls -l /tmp/portmidi/bin /tmp/portmidi/lib
     - name: Build exact modern040 CPU and SoftFloat source
       if: matrix.variant == 'jit'
       run: |
-        # both checkouts belong to another (Windows) user
-        git config --global --add safe.directory '*'
         python3 tools/build-modern040-library.py --output /tmp/modern040 --upstream build/winuae
     - name: Configure and build
       run: |
@@ -71,8 +83,10 @@ jobs:
         else
           cpu='--disable-jit-compiler'
         fi
-        ./configure --prefix=/usr --enable-usbhost --with-sdl2-prefix="$MINGW_ROOT" --enable-slirp $cpu || { tail -80 config.log; exit 1; }
+        export PKG_CONFIG_PATH=/tmp/portmidi/lib/pkgconfig
+        ./configure --prefix=/usr --enable-usbhost --with-sdl2-prefix="$MINGW_ROOT" --enable-slirp --enable-portmidi $cpu || { tail -80 config.log; exit 1; }
         grep -q '^#define HAVE_SLIRP 1' config.h
+        grep -q '^#define HAVE_PORTMIDI 1' config.h
         make -j"$(nproc)"
         ls -l aranym.exe
     - name: DSP instruction decoding
@@ -89,8 +103,9 @@ jobs:
         printf 'This file makes ARAnyM keep its configuration (config) and NVRAM (nvram)\r\nin this folder instead of the user profile.\r\n' > "$dist/portable.txt"
         gcc -O2 -mwin32 tools/ldd.c -o build/ldd.exe
         # ldd.exe exits non-zero when it cannot resolve a DLL; the list says which
-        { PATH="$MINGW_ROOT/bin:$PATH" build/ldd.exe --path aranym.exe || true; } | sort -u > build/dlls.txt
+        { PATH="/tmp/portmidi/bin:$MINGW_ROOT/bin:$PATH" build/ldd.exe --path aranym.exe || true; } | sort -u > build/dlls.txt
         cat build/dlls.txt
+        grep -qi "/libportmidi\.dll$" build/dlls.txt || { echo "::error::aranym.exe does not use the pinned PortMidi DLL"; exit 1; }
         # api-ms-win-* and ext-ms-win-* are API sets, virtual DLLs resolved by Windows
         if grep '^notfound:' build/dlls.txt | grep -v -i -e '^notfound:api-ms-' -e '^notfound:ext-ms-'; then
           echo "::error::DLLs not found"
@@ -110,6 +125,11 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
+    - name: PortMidi device listing
+      shell: pwsh
+      run: |
+        & build/aranym-cygwin/aranym.exe --midi-list
+        if ($LASTEXITCODE -ne 0) { throw 'MIDI device listing failed' }
     - name: Guest SLIRP networking and clean shutdown
       if: matrix.variant == 'interpreter'
       shell: pwsh
