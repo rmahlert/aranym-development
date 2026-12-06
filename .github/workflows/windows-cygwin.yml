@@ -24,9 +24,6 @@ jobs:
       shell: pwsh
       run: git config --global core.autocrlf false
     - uses: actions/checkout@v4
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
     - uses: cygwin/cygwin-install-action@v4
       with:
         packages: >-
@@ -63,7 +60,8 @@ jobs:
         cp COPYING "$dist/COPYING.txt"
         printf 'This file makes ARAnyM keep its configuration (config) and NVRAM (nvram)\r\nin this folder instead of the user profile.\r\n' > "$dist/portable.txt"
         gcc -O2 -mwin32 tools/ldd.c -o build/ldd.exe
-        PATH="$MINGW_ROOT/bin:$PATH" build/ldd.exe --path aranym.exe | sort -u > build/dlls.txt
+        # ldd.exe exits non-zero when it cannot resolve a DLL; the list says which
+        { PATH="$MINGW_ROOT/bin:$PATH" build/ldd.exe --path aranym.exe || true; } | sort -u > build/dlls.txt
         cat build/dlls.txt
         # api-ms-win-* and ext-ms-win-* are API sets, virtual DLLs resolved by Windows
         if grep '^notfound:' build/dlls.txt | grep -v -i -e '^notfound:api-ms-' -e '^notfound:ext-ms-'; then
@@ -77,6 +75,10 @@ jobs:
           cp -a "$dll" "$dist/"
         done < build/dlls.txt
         ls -l "$dist"
+    # after the Cygwin build: setup-python exports PKG_CONFIG_PATH for its own Python
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
     - name: Guest SLIRP networking and clean shutdown
       shell: pwsh
       run: |
