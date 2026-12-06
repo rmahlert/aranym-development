@@ -92,17 +92,17 @@ int64_t WinSlirpEthernetHandler::clock_get_ns(void *opaque)
 }
 
 /*
- * SlirpConfig version 1 requires the legacy socket-registration callbacks.
- * The pollfds API rebuilds the complete socket list before every select(), so
- * ARAnyM does not need to retain a second copy of the registered descriptors.
+ * libslirp requires the socket-registration callbacks.  The pollfds API
+ * rebuilds the complete socket list before every select(), so ARAnyM does
+ * not need to retain a second copy of the registered sockets.
  */
-void WinSlirpEthernetHandler::register_poll_fd(int fd, void *opaque)
+void WinSlirpEthernetHandler::register_poll_socket(slirp_os_socket fd, void *opaque)
 {
 	(void)fd;
 	(void)opaque;
 }
 
-void WinSlirpEthernetHandler::unregister_poll_fd(int fd, void *opaque)
+void WinSlirpEthernetHandler::unregister_poll_socket(slirp_os_socket fd, void *opaque)
 {
 	(void)fd;
 	(void)opaque;
@@ -245,7 +245,9 @@ bool WinSlirpEthernetHandler::open()
 	}
 
 	memset(&config, 0, sizeof(config));
-	config.version = 1;
+	/* Version 6 passes sockets as slirp_os_socket, which holds a whole
+	 * Windows SOCKET; the older int callbacks would truncate it on Win64. */
+	config.version = 6;
 	config.in_enabled = true;
 	config.vnetwork.s_addr = vhost & vmask;
 	config.vnetmask.s_addr = vmask;
@@ -261,8 +263,8 @@ bool WinSlirpEthernetHandler::open()
 	callbacks.send_packet = send_packet;
 	callbacks.guest_error = guest_error;
 	callbacks.clock_get_ns = clock_get_ns;
-	callbacks.register_poll_fd = register_poll_fd;
-	callbacks.unregister_poll_fd = unregister_poll_fd;
+	callbacks.register_poll_socket = register_poll_socket;
+	callbacks.unregister_poll_socket = unregister_poll_socket;
 	callbacks.notify = notify;
 
 	if (!open_wake_socket()) {
@@ -361,10 +363,12 @@ int WinSlirpEthernetHandler::recv(uint8 *buffer, int length)
 		FD_ZERO(&exceptfds);
 		/* Always present, so the sets are never empty (Winsock rejects that). */
 		FD_SET(wake_socket, &readfds);
-#if !defined(OS_mingw)
+#if defined(OS_mingw)
+		/* Winsock's FD_SETSIZE limits the number of sockets, not their values. */
+		size_t polled = 1;
+#else
 		int maxfd = (int)wake_socket;
 #endif
-		size_t polled = 1;
 		for (size_t i = 0; i < poll_entries.size(); ++i) {
 			if (poll_entries[i].fd == SLIRP_INVALID_SOCKET)
 				continue;
@@ -383,7 +387,9 @@ int WinSlirpEthernetHandler::recv(uint8 *buffer, int length)
 				poll_entries[i].fd = SLIRP_INVALID_SOCKET;
 				continue;
 			}
+#if defined(OS_mingw)
 			polled++;
+#endif
 			if (poll_entries[i].events & SLIRP_POLL_IN)
 				FD_SET(poll_entries[i].fd, &readfds);
 			if (poll_entries[i].events & SLIRP_POLL_OUT)

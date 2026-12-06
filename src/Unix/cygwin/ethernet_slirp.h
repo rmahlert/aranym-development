@@ -44,8 +44,8 @@ class WinSlirpEthernetHandler : public ETHERNETDriver::Handler {
 	static slirp_ssize_t send_packet(const void *packet, size_t length, void *opaque);
 	static void guest_error(const char *message, void *opaque);
 	static int64_t clock_get_ns(void *opaque);
-	static void register_poll_fd(int fd, void *opaque);
-	static void unregister_poll_fd(int fd, void *opaque);
+	static void register_poll_socket(slirp_os_socket fd, void *opaque);
+	static void unregister_poll_socket(slirp_os_socket fd, void *opaque);
 	static void notify(void *opaque);
 	static int add_poll(slirp_os_socket fd, int events, void *opaque);
 	static int get_revents(int index, void *opaque);
