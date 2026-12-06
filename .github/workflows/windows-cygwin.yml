@@ -1,0 +1,97 @@
+name: Windows x86-64 Cygwin
+'on':
+  workflow_dispatch: null
+  push:
+    branches:
+    - main
+    - merge-upstream-*
+  pull_request: null
+permissions:
+  contents: read
+jobs:
+  cygwin:
+    name: Windows x86-64 Cygwin interpreter and SLIRP
+    runs-on: windows-2022
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
+    env:
+      CHERE_INVOKING: 1
+      MINGW_ROOT: /usr/x86_64-w64-mingw32/sys-root/mingw
+    steps:
+    - name: Keep LF line endings
+      shell: pwsh
+      run: git config --global core.autocrlf false
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: cygwin/cygwin-install-action@v4
+      with:
+        packages: >-
+          autoconf automake make gcc-core gcc-g++ pkg-config git curl bzip2
+          libusb1.0-devel zlib-devel libjpeg-devel libglib2.0-devel meson ninja
+          mingw64-x86_64-SDL2 mingw64-x86_64-SDL2_image zip
+    - name: Build pinned SLIRP
+      run: |
+        mkdir -p build/dependency-source
+        curl -L --fail --retry 3 -o build/dependency-source/libslirp-v4.9.1.tar.bz2 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.1/libslirp-v4.9.1.tar.bz2
+        echo '3caff6e2de445f4995629d4929c55419f661b2b1d14f12481e155a71c1e8f811  build/dependency-source/libslirp-v4.9.1.tar.bz2' | sha256sum -c -
+        tar -xjf build/dependency-source/libslirp-v4.9.1.tar.bz2 -C build
+        meson setup build/slirp-build build/libslirp-v4.9.1 --prefix=/usr --libdir=lib --buildtype=release
+        ninja -C build/slirp-build
+        ninja -C build/slirp-build install
+    - name: Configure and build the interpreter with SLIRP
+      run: |
+        # the checkout belongs to another (Windows) user; git needs it for the version date
+        git config --global --add safe.directory "$PWD"
+        NO_CONFIGURE=1 ./autogen.sh
+        ./configure --prefix=/usr --enable-usbhost --with-sdl2-prefix="$MINGW_ROOT" --enable-slirp --disable-jit-compiler || { tail -80 config.log; exit 1; }
+        grep -q '^#define HAVE_SLIRP 1' config.h
+        make -j"$(nproc)"
+        ls -l aranym.exe
+    - name: DSP instruction decoding
+      run: sh tests/dsp/run.sh build/dsp-test
+    - name: Package a portable folder with its DLLs
+      run: |
+        dist=build/aranym-cygwin
+        mkdir -p "$dist/aranym"
+        cp aranym.exe "$dist/"
+        strip "$dist/aranym.exe"
+        cp data/logo.bmp data/wm_icon.bmp data/emutos-aranym.img "$dist/aranym/"
+        cp COPYING "$dist/COPYING.txt"
+        printf 'This file makes ARAnyM keep its configuration (config) and NVRAM (nvram)\r\nin this folder instead of the user profile.\r\n' > "$dist/portable.txt"
+        gcc -O2 -mwin32 tools/ldd.c -o build/ldd.exe
+        PATH="$MINGW_ROOT/bin:$PATH" build/ldd.exe --path aranym.exe | sort -u > build/dlls.txt
+        cat build/dlls.txt
+        # api-ms-win-* and ext-ms-win-* are API sets, virtual DLLs resolved by Windows
+        if grep '^notfound:' build/dlls.txt | grep -v -i -e '^notfound:api-ms-' -e '^notfound:ext-ms-'; then
+          echo "::error::DLLs not found"
+          exit 1
+        fi
+        while IFS= read -r dll; do
+          case "$(echo "$dll" | tr '[:upper:]' '[:lower:]')" in
+          notfound:* | */system32/* | */syswow64/* | */windows/* | *.exe) continue ;;
+          esac
+          cp -a "$dll" "$dist/"
+        done < build/dlls.txt
+        ls -l "$dist"
+    - name: Guest SLIRP networking and clean shutdown
+      shell: pwsh
+      run: |
+        python tests/macos-slirp/run.py --windows-emulator build/aranym-cygwin/aranym.exe --firmware build/aranym-cygwin/aranym/emutos-aranym.img --output build/windows-evidence
+        if ($LASTEXITCODE -ne 0) { throw 'Windows SLIRP test failed' }
+    - name: Retain build diagnostics and test evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: windows-cygwin-diagnostics-${{ github.sha }}
+        path: |
+          config.log
+          build/dlls.txt
+          build/windows-evidence/
+    - uses: actions/upload-artifact@v4
+      with:
+        name: aranym-windows-x86_64-cygwin-${{ github.sha }}
+        path: build/aranym-cygwin/
