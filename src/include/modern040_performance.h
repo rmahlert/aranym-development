@@ -29,7 +29,9 @@ struct AranymModernPerf {
             (unsigned long long)(native[0]-phase_native[0]),(unsigned long long)(native[1]-phase_native[1]),(unsigned long long)(native[2]-phase_native[2]),
             (unsigned long long)(events[0]-phase_events[0]),(unsigned long long)(events[1]-phase_events[1]),(unsigned long long)(events[3]-phase_events[3]),(unsigned long long)(events[4]-phase_events[4]),
             (unsigned long long)(services[2]-phase_service[2]),(unsigned long long)(services[5]-phase_service[5]));
-        for(unsigned i=0;i<3;++i)phase_native[i]=native[i];for(unsigned i=0;i<13;++i)phase_events[i]=events[i];for(unsigned i=0;i<6;++i)phase_service[i]=services[i];
+        for(unsigned i=0;i<3;++i)phase_native[i]=native[i];
+        for(unsigned i=0;i<13;++i)phase_events[i]=events[i];
+        for(unsigned i=0;i<6;++i)phase_service[i]=services[i];
         phase_time=now;phase_fallback=fallback;phase_interpreter=interpreter;phase_get=get_state;phase_set=set_state;
         for(unsigned i=0;i<3;++i)phase_memory[i]=memory[i];
         std::vector<std::pair<Uint64,unsigned>> tops;for(unsigned i=0;i<65536;++i){const auto delta=opcodes[i]-phase_ops[i];if(delta)tops.emplace_back(delta,i);phase_ops[i]=opcodes[i];}
@@ -57,7 +59,8 @@ struct AranymModernPerf {
 };
 inline AranymModernPerf &aranym_modern_perf(){static AranymModernPerf p;return p;}
 inline void aranym_modern_perf_rejection(unsigned opcode,unsigned pc,unsigned reason,unsigned smode,unsigned dmode){
-    if(!aranym_modern_perf_enabled())return;auto &p=aranym_modern_perf();++p.reject[reason];
+    if(!aranym_modern_perf_enabled())return;
+    auto &p=aranym_modern_perf();++p.reject[reason];
     if(p.reject_lines<64&&(opcode==0x2038||(opcode&0xfb80)==0x4880)){
         ++p.reject_lines;std::fprintf(stderr,"MODERN040_PERF_REJECT opcode=%04x pc=%08x reason=%u smode=%u dmode=%u\n",opcode,pc,reason,smode,dmode);}
 }
@@ -66,7 +69,8 @@ class AranymModernPerfStep {
     bool active,previous=false;
 public:
     explicit AranymModernPerfStep(bool jit,unsigned opcode=0,unsigned pc=0):active(aranym_modern_perf_enabled()){
-        if(!active)return;auto &p=aranym_modern_perf();previous=p.sampling;
+        if(!active)return;
+        auto &p=aranym_modern_perf();previous=p.sampling;
         p.random=p.random*1664525u+1013904223u;p.sampling=(p.random>>20)==0;
         if(jit){++p.fallback;++p.opcodes[opcode&65535];if(p.sampling){const Uint64 key=(Uint64(opcode&65535)<<32)|pc;if(p.sampled_sites.size()<4096||p.sampled_sites.count(key))++p.sampled_sites[key];else ++p.site_drops;
             if(p.phase_sites.size()<4096||p.phase_sites.count(key))++p.phase_sites[key];}}else ++p.interpreter;

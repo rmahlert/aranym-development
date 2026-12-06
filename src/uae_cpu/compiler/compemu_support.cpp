@@ -841,9 +841,12 @@ static bool aranym_checked_control_opcode(uae_u32 opcode) {
         // The preserving profile qualifies exactly RTS, JSR(A0), JSR abs.l
         // and JMP(A0). Wider EA and stack-control forms remain an explicit
         // development selection through all/1.
-        const char *p=getenv("ARANYM_UPSTREAM_JIT_CONTROL");if(!p)return aranym_qualified_jit_default()?15u:0u;
-        if(!strcmp(p,"rts"))return 1u;if(!strcmp(p,"jsr-a0"))return 2u;
-        if(!strcmp(p,"jsr-abs"))return 4u;if(!strcmp(p,"jmp-a0"))return 8u;
+        const char *p=getenv("ARANYM_UPSTREAM_JIT_CONTROL");
+        if(!p)return aranym_qualified_jit_default()?15u:0u;
+        if(!strcmp(p,"rts"))return 1u;
+        if(!strcmp(p,"jsr-a0"))return 2u;
+        if(!strcmp(p,"jsr-abs"))return 4u;
+        if(!strcmp(p,"jmp-a0"))return 8u;
         return !strcmp(p,"1")||!strcmp(p,"all")?127u:0u;
     }();
     const unsigned mode=(opcode>>3)&7,reg=opcode&7;
@@ -6104,7 +6107,7 @@ void build_comp(void)
 }
 
 
-static void flush_icache_none(int v)
+static void flush_icache_none(int)
 {
 #ifdef EXPERIMENTAL_UPSTREAM_MODERN040
     aranym_modern_perf_event(6);
@@ -6112,12 +6115,14 @@ static void flush_icache_none(int v)
 	/* Nothing to do.  */
 }
 
-void flush_icache_hard(int v)
+void flush_icache_hard(int n)
 {
 #ifdef EXPERIMENTAL_UPSTREAM_MODERN040
     aranym_modern_perf_event(4);
 #endif
 	blockinfo* bi, *dbi;
+
+	UNUSED(n); /* only logged */
 
 #ifndef UAE
 	jit_log("JIT: Flush Icache_hard(%d/%x/%p), %u KB",
@@ -6159,7 +6164,7 @@ void flush_icache_hard(int v)
    we simply mark everything as "needs to be checked".
 */
 
-static inline void flush_icache_lazy(int v)
+static inline void flush_icache_lazy(int)
 {
 #ifdef EXPERIMENTAL_UPSTREAM_MODERN040
     aranym_modern_perf_event(5);
@@ -6456,7 +6461,7 @@ static void compile_block(cpu_history* pc_hist, int blocklen)
 			isinrom((uintptr)pc_hist[0].location) != 0;
 		bool unsafe_special_mem_block = high_natmem_rom_block;
 #else
-		const bool unsafe_memory_helpers=false,unsafe_compile_fallbacks=false;
+		const bool unsafe_compile_fallbacks=false;
 		bool unsafe_special_mem_block=false;
 #endif
 		i=blocklen;
@@ -7513,9 +7518,9 @@ void exec_nostats(void)
 #else
 void execute_normal(void)
 {
-    static unsigned trace_count=0;
-    if(aranym_jit_diagnostics() && trace_count++<32)
-        fprintf(stderr,"UPSTREAM-JIT normal pc=%08x a7=%08x\n",m68k_getpc(),regs.regs[15]);
+	static unsigned trace_count=0;
+	if(aranym_jit_diagnostics() && trace_count++<32)
+		fprintf(stderr,"UPSTREAM-JIT normal pc=%08x a7=%08x\n",m68k_getpc(),regs.regs[15]);
 	if (!check_for_cache_miss()) {
 #ifdef EXPERIMENTAL_UPSTREAM_MODERN040
 		aranym_hybrid_classic_active=true;

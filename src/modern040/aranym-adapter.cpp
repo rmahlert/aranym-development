@@ -412,7 +412,9 @@ int memory(void *,const m040_bus_request *request,uint32_t *value) {
     } else if(!test_ram_boundary(physical,request->size,super,request->kind==M040_WRITE)) {
         return M040_BUS_FAULT_BEFORE_TRANSFER;
     }
-    const auto saved_super=regs.s;regs.s=bool(request->function_code&4);
+    /* VOLATILE: restored after a CATCH below */
+    VOLATILE const auto saved_super=regs.s;
+    regs.s=bool(request->function_code&4);
 #ifdef ARAM_PAGE_CHECK
     // Original page shortcuts cache privilege/permission decisions. Each
     // explicit bus operation must recheck its own effective FC and boundary.

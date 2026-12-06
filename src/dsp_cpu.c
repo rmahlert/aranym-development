@@ -1178,7 +1178,8 @@ static bool dsp_advance_interrupt_pipeline(void)
 				return true;
 			}
 			dsp_core.interrupt_pipeline_count --;
-			/* First instruction was 2 word. Fall through */
+			/* First instruction was 2 word. */
+			/* fall through */
 		case 2:
 			/* 1 instruction executed after interrupt */
 			/* before re enable interrupts */

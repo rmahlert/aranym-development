@@ -6,7 +6,7 @@
     "src/dsp_cpu.c": {
       "upstream_path": "src/falcon/dsp_cpu.c",
       "upstream_sha256": "1b5b9bfab8b4a45cf7018c04abd30860d05da3f7be7ca5538844055bcb4d34f2",
-      "adapted_sha256": "d15791609d8f3ff81ca652aac1b41041d313ce25a71fd5c168eabac52c4b16c3"
+      "adapted_sha256": "6d8ecc0902cdb0b463073d1d9d863a0fc4d413a2d4e2673916f605757986a6ff"
     },
     "src/dsp_core.c": {
       "upstream_path": "src/falcon/dsp_core.c",
