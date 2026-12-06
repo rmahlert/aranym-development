@@ -681,11 +681,12 @@ static const dsp_emul_t opcodes8h[512] = {
 	dsp_bchg_pp, dsp_btst_pp, dsp_bchg_pp, dsp_btst_pp, dsp_jsclr_pp, dsp_jsset_pp, dsp_jsclr_pp, dsp_jsset_pp,
 	dsp_jsclr_reg, dsp_jsset_reg, dsp_bchg_reg, dsp_btst_reg, dsp_jsr_ea, dsp_jscc_ea, dsp_undefined, dsp_undefined,
 
-	/* 0x180 - 0x1bf */
+	/* 0x180 - 0x1bf: JMP xxx ignores bits 12-15, as the original ARAnyM core
+	 * did; MagiC 6.2 runs DSP code that sets them (0x0c5108). */
 	dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm,
-	dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined,
-	dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined,
-	dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined,
+	dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm,
+	dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm,
+	dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm, dsp_jmp_imm,
 	dsp_jsr_imm, dsp_jsr_imm, dsp_jsr_imm, dsp_jsr_imm, dsp_jsr_imm, dsp_jsr_imm, dsp_jsr_imm, dsp_jsr_imm,
 	dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined,
 	dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined, dsp_undefined,
@@ -1151,7 +1152,7 @@ static bool dsp_advance_interrupt_pipeline(void)
 			instr = read_memory_p(dsp_core.interrupt_instr_fetch);
 			// JSR or JMP ?
 			if ( ((instr & 0xfff000) == 0x0d0000) || ((instr & 0xffc0ff) == 0x0bc080) ||		/* JSR pattern */
-			     ((instr & 0xfff000) == 0x0c0000) || ((instr & 0xffc0ff) == 0x0ac080) ) {		/* JMP pattern */
+			     ((instr & 0xff0000) == 0x0c0000) || ((instr & 0xffc0ff) == 0x0ac080) ) {		/* JMP pattern */
 				dsp_core.interrupt_state = DSP_INTERRUPT_LONG;
 				dsp_stack_push(dsp_core.interrupt_save_pc, dsp_core.registers[DSP_REG_SR], 0);
 				dsp_core.registers[DSP_REG_SR] &= BITMASK(16)-((1u<<DSP_SR_LF)|(1u<<DSP_SR_T)  |
@@ -1166,7 +1167,7 @@ static bool dsp_advance_interrupt_pipeline(void)
 			if (dsp_core.pc == dsp_core.interrupt_instr_fetch+1) {
 				instr = read_memory_p(dsp_core.pc);
 				if ( ((instr & 0xfff000) == 0x0d0000) || ((instr & 0xffc0ff) == 0x0bc080) ||		/* JSR pattern */
-				     ((instr & 0xfff000) == 0x0c0000) || ((instr & 0xffc0ff) == 0x0ac080) ) {		/* JMP pattern */
+				     ((instr & 0xff0000) == 0x0c0000) || ((instr & 0xffc0ff) == 0x0ac080) ) {		/* JMP pattern */
 					dsp_core.interrupt_state = DSP_INTERRUPT_LONG;
 					dsp_stack_push(dsp_core.interrupt_save_pc, dsp_core.registers[DSP_REG_SR], 0);
 					dsp_core.registers[DSP_REG_SR] &= BITMASK(16)-((1u<<DSP_SR_LF)|(1u<<DSP_SR_T)  |
@@ -1337,7 +1338,7 @@ static bool dsp_idle_branch(uint16_t pc)
 		const unsigned bit = (status >> (cur_inst & 31)) & 1;
 		if (bit != ((cur_inst >> 5) & 1) || read_memory_p(pc + 1) != pc)
 			return false;
-	} else if (cur_inst != (0x0c0000u | pc) || pc > 0x0fff) {
+	} else if ((cur_inst & 0xff0fff) != (0x0c0000u | pc) || pc > 0x0fff) {
 		return false;
 	}
 	const uint32_t sr = dsp_core.registers[DSP_REG_SR];

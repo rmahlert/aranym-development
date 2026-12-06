@@ -6,7 +6,7 @@
     "src/dsp_cpu.c": {
       "upstream_path": "src/falcon/dsp_cpu.c",
       "upstream_sha256": "1b5b9bfab8b4a45cf7018c04abd30860d05da3f7be7ca5538844055bcb4d34f2",
-      "adapted_sha256": "6d8ecc0902cdb0b463073d1d9d863a0fc4d413a2d4e2673916f605757986a6ff"
+      "adapted_sha256": "ea1caf79d525c06d4b808a62a931bc45248ed508ecba6ca4d4129cdc198b0d9c"
     },
     "src/dsp_core.c": {
       "upstream_path": "src/falcon/dsp_core.c",
@@ -16,7 +16,7 @@
     "src/dsp_disasm.c": {
       "upstream_path": "src/falcon/dsp_disasm.c",
       "upstream_sha256": "995dbbcc5f8b294a40f1a673d2a0029e727196a0d347078b682c5a9f64b75393",
-      "adapted_sha256": "e25a669774b53262460afaaf568d42bd5bd246f7a656d23bba3366ac559c3ca1"
+      "adapted_sha256": "47c1449d14a6dee2051fc06f90d76c0732be15cc08e50903e35ee2f8c7555456"
     },
     "src/include/dsp_cpu.h": {
       "upstream_path": "src/falcon/dsp_cpu.h",
