@@ -70,6 +70,15 @@ jobs:
         curl -L --fail --retry 3 -o build/emutos/source.tar.gz https://api.github.com/repos/emutos/emutos/tarball/e0f0c2333d39a487e73d8b17f62b70a95441cd32
         python3 tools/package-macos.py --portmidi-prefix "$RUNNER_TEMP/portmidi" --binary build/arm-jit/src/aranym --jit-build-dir build/arm-jit --output build/arm-jit-package --emutos-source-archive build/emutos/source.tar.gz
         python3 tools/check-macos-package.py build/arm-jit-package/ARAnyM-Unofficial.app
+    - name: Native Linux guest correctness and execution witnesses
+      if: runner.os == 'Linux'
+      run: python3 tests/arm64-guest/run.py --emulator build/arm-jit/src/aranym --firmware data/emutos-macos-reference.img --output build/arm-jit-results
+    - name: Native Mac guest correctness and execution witnesses
+      if: runner.os == 'macOS'
+      run: python3 tests/arm64-guest/run.py --app build/arm-jit-package/ARAnyM-Unofficial.app --output build/arm-jit-results
+    - name: Native Mac guest JIT with SLIRP
+      if: runner.os == 'macOS'
+      run: python3 tests/macos-slirp/run.py --app build/arm-jit-package/ARAnyM-Unofficial.app --require-jit --output build/arm-jit-network
     - name: Archive Mac JIT app and corresponding source
       if: runner.os == 'macOS'
       run: |
@@ -90,6 +99,8 @@ jobs:
           build/arm-jit/config.log
           build/arm-jit-package/*.json
           build/arm-jit-package/*.txt
+          build/arm-jit-results/
+          build/arm-jit-network/
   rpi64:
     name: Raspberry Pi ARM64 Debian Bookworm application package
     needs: native
@@ -144,13 +155,16 @@ jobs:
         cd build/rpi64
         ../../configure --enable-portmidi --prefix=/usr --datadir=/usr/share/aranym-unofficial --disable-opengl --enable-jit-compiler --enable-arm64-jit --disable-jit-fpu --disable-cxx-exceptions --enable-addressing=normal --enable-slirp LDFLAGS=-Wl,-rpath,/usr/lib/aranym-unofficial
         make -j3
+    - name: ARM64 JIT and interpreter paired correctness gates
+      run: python3 tests/arm64-guest/run.py --emulator build/rpi64/src/aranym --firmware data/emutos-macos-reference.img --output build/rpi64-guests
     - name: Prepare exact firmware source and application package
       run: |
         curl -L --fail --retry 3 -o build/dependency-source/emutos-source.tar.gz https://api.github.com/repos/emutos/emutos/tarball/e0f0c2333d39a487e73d8b17f62b70a95441cd32
         python3 tools/package-linux.py --portmidi-prefix "$RUNNER_TEMP/portmidi" --architecture arm64 --build-dir build/rpi64 --slirp-library "$RUNNER_TEMP/slirp/lib/libslirp.so.0" --slirp-source-archive build/dependency-source/libslirp-v4.9.1.tar.bz2 --emutos-source-archive build/dependency-source/emutos-source.tar.gz --output build/rpi64-package
-    - name: Install packaged application and inspect runtime dependencies
+    - name: Install and require guest JIT plus SLIRP
       run: |
         apt-get install -y ./build/rpi64-package/aranym-1.2.0-unofficial-arm-jit-test1-rpi-arm64.deb
+        env -u LD_LIBRARY_PATH python3 tests/macos-slirp/run.py --linux-emulator /usr/bin/aranym-unofficial --firmware /usr/share/aranym-unofficial/aranym/emutos-aranym.img --require-jit --output build/rpi64-network
     - name: Archive Pi package and corresponding source
       run: |
         tar -czf aranym-1.2.0-unofficial-arm-jit-test1-rpi-arm64.tar.gz -C build/rpi64-package --exclude=deb-root --exclude=debian .
@@ -166,3 +180,5 @@ jobs:
         path: |
           build/rpi64/config.log
           build/rpi64-package/build-manifest.json
+          build/rpi64-guests/
+          build/rpi64-network/

@@ -75,6 +75,16 @@ jobs:
     - name: Verify relocated package and runtime dependencies
       run: |
         python3 tools/check-macos-package.py build/macos-intel-package/ARAnyM-Unofficial.app --runtime --diagnostics build/macos-intel-package-checks
+    - name: Cocoa guest boot
+      run: python3 tests/macos-boot/run.py --app build/macos-intel-package/ARAnyM-Unofficial.app --output build/macos-intel-evidence/boot
+    - name: Exact FPU, CPU and hardware-fault recovery gates
+      run: |
+        python3 tests/fpu-jit/run.py --emulator build/macos-intel-package/ARAnyM-Unofficial.app/Contents/MacOS/aranym --firmware build/macos-intel-package/ARAnyM-Unofficial.app/Contents/Resources/emutos-aranym.img --output build/macos-intel-evidence/fpu --cpu-regression
+        python3 tests/jit-hardware-probe/run.py --emulator build/macos-intel-package/ARAnyM-Unofficial.app/Contents/MacOS/aranym --firmware build/macos-intel-package/ARAnyM-Unofficial.app/Contents/Resources/emutos-aranym.img --output build/macos-intel-evidence/hardware --strict-frame
+    - name: Native integer JIT and SLIRP on default and custom subnets
+      run: python3 tests/macos-slirp/run.py --app build/macos-intel-package/ARAnyM-Unofficial.app --architecture x86_64 --require-jit --fpu-jit --output build/macos-intel-evidence/network
+    - name: Native counted arithmetic timing with counters disabled
+      run: python3 tests/fpu-jit/benchmark.py --emulator build/macos-intel-package/ARAnyM-Unofficial.app/Contents/MacOS/aranym --firmware build/macos-intel-package/ARAnyM-Unofficial.app/Contents/Resources/emutos-aranym.img --output build/macos-intel-evidence/counted-fpu
     - name: Archive application without a personal drive image
       run: |
         tar -czf aranym-1.2.0-unofficial-beta3-macos-x86_64.tar.gz -C build/macos-intel-package .
@@ -92,3 +102,4 @@ jobs:
           build/macos-intel/config.log
           build/macos-intel-package/*.json
           build/macos-intel-package-checks/
+          build/macos-intel-evidence/

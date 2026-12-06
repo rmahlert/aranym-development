@@ -9,6 +9,25 @@ name: macOS ARM64 application package
 permissions:
   contents: read
 jobs:
+  platform:
+    name: Native ARM64 emitter and JIT memory
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+    - name: Require Apple Silicon
+      run: |
+        test "$(uname -m)" = arm64
+        test "${{ runner.arch }}" = ARM64
+        sw_vers
+    - name: Execute and rewrite generated ARM64 code
+      run: bash tests/arm64-platform/run.sh --require-native
+    - name: Retain platform evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: arm64-platform-${{ github.sha }}
+        path: build/arm64-platform/result.txt
   interpreter:
     name: Native ARM64 interpreter baseline
     runs-on: macos-15
@@ -59,6 +78,10 @@ jobs:
     - name: Check relocated package startup
       run: |
         python3 tools/check-macos-package.py build/macos-package/ARAnyM-Unofficial.app
+    - name: Boot owned Atari guest and require clean host shutdown
+      run: python3 tests/macos-boot/run.py --app build/macos-package/ARAnyM-Unofficial.app --output build/macos-evidence/boot
+    - name: Verify guest SLIRP networking and receiver shutdown
+      run: python3 tests/macos-slirp/run.py --app build/macos-package/ARAnyM-Unofficial.app --output build/macos-evidence/network
     - name: Retain build diagnostics
       if: always()
       uses: actions/upload-artifact@v4
@@ -68,6 +91,7 @@ jobs:
           config.log
           build/macos-package/*.json
           build/macos-package/*.txt
+          build/macos-evidence/
     - name: Archive development artifact and exact source
       run: |
         git archive --format=tar.gz -o build/macos-package/aranym-source.tar.gz HEAD

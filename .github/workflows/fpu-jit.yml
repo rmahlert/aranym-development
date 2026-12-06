@@ -60,6 +60,12 @@ jobs:
         ../../configure --enable-portmidi --prefix=/usr --datadir=/usr/share/aranym-unofficial --disable-opengl --enable-sdl2 --enable-jit-compiler --enable-jit-fpu --enable-addressing=normal --enable-modern040-core --with-modern040-profile=aranym-modern040-beta1 --with-modern040-library="$RUNNER_TEMP/modern040/libmodern040.a" --enable-slirp --enable-nfjpeg --enable-disasm=builtin --disable-flightrecorder --disable-fullhistory CFLAGS='-O3 -fno-pie' CXXFLAGS='-O3 -fno-pie' LDFLAGS='-no-pie -Wl,-rpath,/usr/lib/aranym-unofficial'
         grep -q -- '-DMODERN040_FPU_JIT' Makefile
         make -j3
+    - name: Native FPU on/off oracle, CPU regressions and measured arithmetic
+      run: python3 tests/fpu-jit/run.py --emulator build/fpu-linux/src/aranym --firmware data/emutos-macos-reference.img --output build/fpu-results --cpu-regression --benchmark
+    - name: Counted native FPU arithmetic timing
+      run: python3 tests/fpu-jit/benchmark.py --emulator build/fpu-linux/src/aranym --firmware data/emutos-macos-reference.img --output build/fpu-counted
+    - name: Hardware probe recovery and NOP boundary regression
+      run: python3 tests/jit-hardware-probe/run.py --emulator build/fpu-linux/src/aranym --firmware data/emutos-macos-reference.img --output build/hardware-probes --strict-frame
     - name: Exact firmware and dependency sources
       run: |
         curl -L --fail --retry 3 -o build/dependency-source/emutos-source.tar.gz https://api.github.com/repos/emutos/emutos/tarball/e0f0c2333d39a487e73d8b17f62b70a95441cd32
@@ -67,10 +73,12 @@ jobs:
     - name: Package application only
       run: |
         python3 tools/package-linux.py --portmidi-prefix "$RUNNER_TEMP/portmidi" --x64-fpu-jit --build-dir build/fpu-linux --slirp-library "$RUNNER_TEMP/slirp/lib/libslirp.so.0" --slirp-source-archive build/dependency-source/libslirp-v4.9.1.tar.bz2 --emutos-source-archive build/dependency-source/emutos-source.tar.gz --winuae-source-archive build/dependency-source/winuae-source.tar.gz --output build/fpu-package
-    - name: Install packaged application and inspect runtime dependencies
+    - name: Install and test the final package
       run: |
         sudo apt-get install -y ./build/fpu-package/aranym-1.2.0-unofficial-beta3-linux-amd64.deb
         python3 tools/check-macos-package.py --installed-linux --runtime --diagnostics build/fpu-package-checks
+        env -u LD_LIBRARY_PATH python3 tests/fpu-jit/run.py --emulator /usr/bin/aranym-unofficial --firmware /usr/share/aranym-unofficial/aranym/emutos-aranym.img --output build/fpu-installed
+        env -u LD_LIBRARY_PATH python3 tests/macos-slirp/run.py --linux-emulator /usr/bin/aranym-unofficial --firmware /usr/share/aranym-unofficial/aranym/emutos-aranym.img --architecture x86_64 --fpu-jit --output build/fpu-network
     - name: Archive package and corresponding source
       run: |
         tar -czf aranym-1.2.0-unofficial-beta3-linux-x86_64.tar.gz -C build/fpu-package --exclude=deb-root --exclude=debian .
@@ -88,3 +96,8 @@ jobs:
           build/fpu-linux/config.log
           build/fpu-package/build-manifest.json
           build/fpu-package-checks/
+          build/hardware-probes
+          build/fpu-results
+          build/fpu-counted
+          build/fpu-installed
+          build/fpu-network
