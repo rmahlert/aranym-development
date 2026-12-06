@@ -30,7 +30,11 @@ jobs:
     steps:
     - name: Keep LF line endings
       shell: pwsh
-      run: git config --global core.autocrlf false
+      # core.eol too: PortMidi marks its files text=auto, which Windows git would
+      # check out with CRLF, and its license is verified against the LF original
+      run: |
+        git config --global core.autocrlf false
+        git config --global core.eol lf
     - uses: actions/checkout@v4
     - uses: actions/checkout@v4
       with:
