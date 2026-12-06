@@ -486,9 +486,6 @@ endif
 if CPU_TYPE_x86_64
 aranym_SOURCES += Unix/cygwin/sigsegv_cygwin.cpp Unix/sigsegv_common_x86.h
 endif
-if CPU_TYPE_x86_64
-aranym_SOURCES += Unix/cygwin/sigsegv_cygwin.cpp
-endif
 endif
 if OS_TYPE_mingw
 if CPU_TYPE_x86
@@ -496,9 +493,6 @@ aranym_SOURCES += Unix/cygwin/sigsegv_cygwin.cpp Unix/sigsegv_common_x86.h
 endif
 if CPU_TYPE_x86_64
 aranym_SOURCES += Unix/cygwin/sigsegv_cygwin.cpp Unix/sigsegv_common_x86.h
-endif
-if CPU_TYPE_x86_64
-aranym_SOURCES += Unix/cygwin/sigsegv_cygwin.cpp
 endif
 endif
 if OS_TYPE_solaris
