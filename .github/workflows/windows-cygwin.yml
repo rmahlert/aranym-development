@@ -183,25 +183,32 @@ jobs:
           if (-not (Test-Path (Join-Path $dir $f))) { throw "$f was not installed" }
         }
         Get-ChildItem $dir | Format-Table Name, Length
+        # a 64-bit installation, as upstream's: native registry view
+        $location = (Get-ItemProperty 'HKLM:\SOFTWARE\ARAnyM').InstallLocation
+        if ($location -ne $dir) { throw "InstallLocation is '$location' in the 64-bit registry view" }
+        if (Test-Path 'HKLM:\SOFTWARE\WOW6432Node\ARAnyM') { throw 'Settings went to the 32-bit registry view' }
         & "$dir\aranym.exe" --midi-list
         if ($LASTEXITCODE -ne 0) { throw 'Installed MIDI listing failed' }
         python tests/macos-slirp/run.py --windows-emulator "$dir/aranym.exe" --firmware "$dir/aranym/emutos-aranym.img" --architecture x86_64 --require-jit --fpu-jit --output build/windows-evidence/installed-network
         if ($LASTEXITCODE -ne 0) { throw 'Installed JIT SLIRP test failed' }
-        # an upgrade keeps the user's configuration
+        # an upgrade finds the previous installation and keeps the user's configuration
         $config = Join-Path $env:USERPROFILE 'aranym\config'
         Add-Content $config '# kept across upgrades'
         $before = (Get-FileHash $config -Algorithm SHA256).Hash
-        $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+        $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw "Upgrade exited $($process.ExitCode)" }
+        if (Test-Path "$env:ProgramFiles\ARAnyM") { throw 'Upgrade installed a second copy instead of updating the first' }
         if ((Get-FileHash $config -Algorithm SHA256).Hash -ne $before) { throw 'Upgrade changed the user config' }
         $process = Start-Process -FilePath "$dir\uninstall-aranym.exe" -ArgumentList '/S', "_?=$dir" -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw "Uninstaller exited $($process.ExitCode)" }
-        # the installer keeps user-owned files (config, EmuTOS image, the network
-        # setup folder) on purpose; executables and DLLs must all be gone
+        # the uninstaller keeps the user's config and EmuTOS image on purpose;
+        # executables, DLLs and the network setup folder must all be gone
         $files = Get-ChildItem $dir -Recurse -File | Where-Object Name -ne 'uninstall-aranym.exe'
         'Kept after uninstall:'; $files | ForEach-Object { '  ' + $_.FullName }
         $left = $files | Where-Object Extension -in '.exe', '.dll'
         if ($left) { throw "Uninstall left program files behind: $($left.Name -join ', ')" }
+        if (Test-Path "$dir\setup") { throw 'Uninstall left the network setup folder behind' }
+        if (Test-Path 'HKLM:\SOFTWARE\ARAnyM') { throw 'Uninstall left the registry settings behind' }
     - name: Retain build diagnostics and test evidence
       if: always()
       uses: actions/upload-artifact@v4

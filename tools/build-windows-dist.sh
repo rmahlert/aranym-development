@@ -305,7 +305,9 @@ installer="$work/$name-setup.exe"
 case $MAKENSIS in
 *.exe | *.EXE) installer=$(cygpath -w "$installer") ;;
 esac
-( cd "$stage" && "$MAKENSIS" -V2 -NOCD \
+# WIN64, as upstream packages it: install under Program Files, not
+# Program Files (x86), and keep the settings in the 64-bit registry view
+( cd "$stage" && "$MAKENSIS" -V2 -NOCD -DWIN64 \
 	-DVER_MAJOR="$major" -DVER_MINOR="$minor" -DVER_MICRO="$micro" \
 	$easy_define \
     $tap_define \

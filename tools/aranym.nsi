@@ -931,5 +931,14 @@ Section "Uninstall"
     ${EndUnless}
   ${EndIf}
 
+  ; -networkdriver installs the SLIRP setup payload outside the install log.
+  ; Remove it before the log removes $INSTDIR; RMDir keeps the folder only
+  ; if the user put files of their own there.
+  Delete "$INSTDIR\setup\nfeth.xif"
+  Delete "$INSTDIR\setup\nfeth-config"
+  Delete "$INSTDIR\setup\netsetup.prg"
+  Delete "$INSTDIR\setup\eth0-config.sh"
+  RMDir "$INSTDIR\setup"
+
   Call un.InstallLog
 SectionEnd
