@@ -29,12 +29,14 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
+#if defined(CPU_aarch64) && defined(USE_JIT)
+/* the AArch64 JIT has its own header (which uses the same include guard) */
+#include "arm64/compemu_arm.h"
+#else
+
 #ifndef COMPEMU_H
 #define COMPEMU_H
 
-#if defined(CPU_aarch64)
-#include "arm64/compemu_arm.h"
-#else
 #include "sysconfig.h"
 #include "newcpu.h"
 
@@ -607,5 +609,5 @@ static inline uae_u32 check_uae_p32(uintptr address, const char *file, int line)
 #define uae_p32(x) ((uae_u32)(x))
 #endif
 
-#endif /* CPU_aarch64 */
 #endif /* COMPEMU_H */
+#endif /* !(CPU_aarch64 && USE_JIT) */
