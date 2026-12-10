@@ -19,6 +19,7 @@
 #  error "libslirp 4.9 or newer is needed on Windows"
 # endif
 typedef int slirp_os_socket;
+typedef ssize_t slirp_ssize_t;
 # define SLIRP_INVALID_SOCKET (-1)
 # define slirp_pollfds_fill_socket slirp_pollfds_fill
 #endif

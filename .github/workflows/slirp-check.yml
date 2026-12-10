@@ -31,11 +31,17 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: brew install autoconf automake pkg-config sdl2 jpeg-turbo libslirp
+      - run: brew install autoconf automake pkg-config jpeg-turbo libslirp
+      - name: SDL2 framework, as upstream's build-macos.sh
+        run: |
+          curl -sSfL -o SDL2.dmg https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.dmg
+          mnt=$(mktemp -d); hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" SDL2.dmg
+          sudo cp -R "$mnt"/*.framework /Library/Frameworks/; hdiutil detach -quiet "$mnt"
       - run: |
+          B=$(brew --prefix)
           NO_CONFIGURE=1 ./autogen.sh
           mkdir build && cd build
-          ../configure --enable-sdl2 --disable-opengl --enable-slirp CPPFLAGS="-I$(brew --prefix)/include -I$(brew --prefix jpeg-turbo)/include" LDFLAGS="-L$(brew --prefix)/lib -L$(brew --prefix jpeg-turbo)/lib" || { tail -60 config.log; exit 1; }
+          FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-slirp CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -L$B/lib" || { tail -60 config.log; exit 1; }
           make -j"$(sysctl -n hw.ncpu)"
       - run: python3 tests/slirp/run.py --emulator build/src/aranym --firmware data/emutos-aranym.img --output results
       - uses: actions/upload-artifact@v4
