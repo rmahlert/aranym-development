@@ -147,8 +147,11 @@ char gAranymFilesDirectory[MAXPATHLEN];	 // Path to the "AranymFiles" folder
 	//	 if Preferences folder couldn't be found, take last choice
 	if (currentPath == nil) {
 		currentPath = [[[searchPaths lastObject] stringByExpandingTildeInPath] stringByStandardizingPath];
+		//	 no AranymHomeDirectories in Info.plist at all
+		if (currentPath == nil)
+			currentPath = [@"~/Library/Application Support/ARAnyM" stringByExpandingTildeInPath];
 		NSError *error = nil;
-		if (currentPath == nil || ![fileManager createDirectoryAtPath:currentPath
+		if (![fileManager createDirectoryAtPath:currentPath
 			withIntermediateDirectories:YES attributes:nil error:&error]) {
 			NSLog(@"Cannot create ARAnyM configuration directory: %@", error);
 			exit(EXIT_FAILURE);
@@ -160,12 +163,10 @@ char gAranymFilesDirectory[MAXPATHLEN];	 // Path to the "AranymFiles" folder
 		NSLog(@"ARAnyM configuration directory path is too long");
 		exit(EXIT_FAILURE);
 	}
+	//	 resolve symlinks; keep the path as it is if that fails
 	char realPath[MAXPATHLEN];	 // Temporary storage for the resolved path
-	if (realpath(gAranymFilesDirectory, realPath) == NULL) {
-		NSLog(@"Cannot resolve ARAnyM configuration directory");
-		exit(EXIT_FAILURE);
-	}
-	strncpy(gAranymFilesDirectory, realPath, MAXPATHLEN);
+	if (realpath(gAranymFilesDirectory, realPath) != NULL)
+		strncpy(gAranymFilesDirectory, realPath, MAXPATHLEN);
 }
 
 
