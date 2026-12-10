@@ -32,6 +32,9 @@
 #ifndef COMPEMU_H
 #define COMPEMU_H
 
+#if defined(CPU_aarch64)
+#include "arm64/compemu_arm.h"
+#else
 #include "sysconfig.h"
 #include "newcpu.h"
 
@@ -604,4 +607,5 @@ static inline uae_u32 check_uae_p32(uintptr address, const char *file, int line)
 #define uae_p32(x) ((uae_u32)(x))
 #endif
 
+#endif /* CPU_aarch64 */
 #endif /* COMPEMU_H */
