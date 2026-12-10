@@ -13,6 +13,16 @@
 #include <vector>
 #include <libslirp.h>
 
+#if !SLIRP_CHECK_VERSION(4, 9, 0)
+/* Before 4.9, libslirp passes sockets as int; a Win64 SOCKET needs 4.9 */
+# ifdef _WIN32
+#  error "libslirp 4.9 or newer is needed on Windows"
+# endif
+typedef int slirp_os_socket;
+# define SLIRP_INVALID_SOCKET (-1)
+# define slirp_pollfds_fill_socket slirp_pollfds_fill
+#endif
+
 class SlirpEthernetHandler : public ETHERNETDriver::Handler {
 	struct PollEntry {
 		slirp_os_socket fd;

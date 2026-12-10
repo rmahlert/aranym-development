@@ -406,15 +406,21 @@ m4_ifndef([PKG_CHECK_MODULES], [AC_DEFUN([PKG_CHECK_MODULES], [true])])
 
 dnl User-mode networking (no TAP device or root rights needed)
 have_slirp=no
+dnl Windows needs the slirp_os_socket API of 4.9 (a SOCKET does not fit an int)
+slirp_min=4.7
 if test "$WANT_SLIRP" != no; then
 	case "$host_os" in
-		cygwin*|mingw*|darwin*|linux*)
-			PKG_CHECK_MODULES([SLIRP], [slirp >= 4.9], [have_slirp=yes], [have_slirp=no])
+		cygwin*|mingw*)
+			slirp_min=4.9
+			PKG_CHECK_MODULES([SLIRP], [slirp >= $slirp_min], [have_slirp=yes], [have_slirp=no])
+			;;
+		darwin*|linux*)
+			PKG_CHECK_MODULES([SLIRP], [slirp >= $slirp_min], [have_slirp=yes], [have_slirp=no])
 			;;
 	esac
 fi
 if test "$WANT_SLIRP" = yes && test "$have_slirp" != yes; then
-	AC_MSG_ERROR([SLIRP requested but libslirp 4.9 or newer was not found])
+	AC_MSG_ERROR([SLIRP requested but libslirp $slirp_min or newer was not found])
 fi
 if test "$have_slirp" = yes; then
 	case "$host_os" in

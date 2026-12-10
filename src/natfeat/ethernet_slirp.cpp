@@ -251,9 +251,13 @@ bool SlirpEthernetHandler::open()
 	}
 
 	memset(&config, 0, sizeof(config));
+#if SLIRP_CHECK_VERSION(4, 9, 0)
 	/* Version 6 passes sockets as slirp_os_socket, which holds a whole
 	 * Windows SOCKET; the older int callbacks would truncate it on Win64. */
 	config.version = 6;
+#else
+	config.version = 1;
+#endif
 	config.in_enabled = true;
 	config.vnetwork.s_addr = vhost & vmask;
 	config.vnetmask.s_addr = vmask;
@@ -269,8 +273,13 @@ bool SlirpEthernetHandler::open()
 	callbacks.send_packet = send_packet;
 	callbacks.guest_error = guest_error;
 	callbacks.clock_get_ns = clock_get_ns;
+#if SLIRP_CHECK_VERSION(4, 9, 0)
 	callbacks.register_poll_socket = register_poll_socket;
 	callbacks.unregister_poll_socket = unregister_poll_socket;
+#else
+	callbacks.register_poll_fd = register_poll_socket;
+	callbacks.unregister_poll_fd = unregister_poll_socket;
+#endif
 	callbacks.notify = notify;
 
 	if (!open_wake_socket()) {
