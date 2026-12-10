@@ -1,0 +1,61 @@
+name: AArch64 JIT check
+on:
+  push:
+    branches: [arm64-jit-ci]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04-arm, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake build-essential pkg-config libsdl2-dev libjpeg-dev zlib1g-dev libusb-1.0-0-dev libudev-dev python3
+      - name: Build the JIT with FPU JIT
+        run: |
+          NO_CONFIGURE=1 ./autogen.sh
+          mkdir build-jit && cd build-jit
+          ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu || { tail -80 config.log; exit 1; }
+          grep -q -- '-DARANYM_ARM64' Makefile
+          make -j"$(nproc)"
+      - name: Build the interpreter (unchanged default)
+        run: |
+          mkdir build-int && cd build-int
+          ../configure --enable-sdl2 --disable-opengl || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: Guest tests with the JIT and FPU JIT
+        run: python3 tests/arm64-guest/run.py --fpu-jit --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/arm64-guest
+      - name: FPU JIT comparison against the interpreter
+        run: python3 tests/arm-fpu/run.py --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/arm-fpu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm64-jit-${{ matrix.runner }}
+          path: |
+            results/
+            build-jit/config.log
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install autoconf automake sdl2 jpeg-turbo
+      - name: Build the JIT with FPU JIT
+        run: |
+          B=$(brew --prefix)
+          NO_CONFIGURE=1 ./autogen.sh
+          mkdir build-jit && cd build-jit
+          ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-I$B/include -I$(brew --prefix jpeg-turbo)/include" LDFLAGS="-L$B/lib -L$(brew --prefix jpeg-turbo)/lib" || { tail -80 config.log; exit 1; }
+          make -j"$(sysctl -n hw.ncpu)"
+      - name: Boot EmuTOS with the JIT
+        run: |
+          mkdir -p home/.aranym
+          printf '[GLOBAL]\nEmuTOS = %s/data/emutos-aranym.img\nFastRAM = 16\n[JIT]\nJIT = Yes\nJITFPU = Yes\n' "$PWD" > home/.aranym/config
+          HOME=$PWD/home SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ARANYM_ARM64_JIT_DIAGNOSTICS=1 build-jit/src/aranym > boot.log 2>&1 &
+          pid=$!; sleep 25; kill $pid || { cat boot.log; echo 'exited early'; exit 1; }
+          cat boot.log
+          grep -q 'EmuTOS' boot.log
