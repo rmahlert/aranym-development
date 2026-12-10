@@ -680,7 +680,11 @@ int m68k_move2c (int regno, uae_u32 *regp)
 #ifdef USE_JIT
 		 set_cache_state(regs.cacr & 0x8000);
 		 if (*regp & 0x08) {	/* Just to be on the safe side */
+#if defined(CPU_aarch64)
+			flush_icache(0);
+#else
 			flush_icache();
+#endif
 		 }
 #endif
 		 break;
