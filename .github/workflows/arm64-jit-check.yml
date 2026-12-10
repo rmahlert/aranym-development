@@ -54,7 +54,7 @@ jobs:
           B=$(brew --prefix)
           NO_CONFIGURE=1 ./autogen.sh
           mkdir build-jit && cd build-jit
-          FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -L$B/lib" || { tail -80 config.log; exit 1; }
+          FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -Wl,-rpath,/Library/Frameworks -L$B/lib" || { tail -80 config.log; exit 1; }
           make -j"$(sysctl -n hw.ncpu)"
       - name: Boot EmuTOS with the JIT
         run: |
