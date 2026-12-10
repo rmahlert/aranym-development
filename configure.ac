@@ -252,7 +252,7 @@ if test "x$MODERN040_UPGRADE" = xyes; then
  if test "x$WANT_MODERN040" != xyes || test "x$MODERN040_PROFILE_EXPLICIT" = xyes; then
   AC_MSG_ERROR([modern040-upgrade requires modern040-core and no custom profile])
  fi
- AS_CASE([$host_os], [mingw*], [], [AC_MSG_ERROR([modern040-upgrade is for the Windows installer only])])
+ AS_CASE([$host_os], [mingw*|cygwin*], [], [AC_MSG_ERROR([modern040-upgrade is for the Windows installer only])])
  MODERN040_PROFILE=aranym
  AC_DEFINE([MODERN040_QUALIFIED_JIT_DEFAULTS], [1], [Enable qualified guarded JIT families in the preserving Windows upgrade])
 fi

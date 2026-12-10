@@ -88,7 +88,7 @@ jobs:
         git config --global --add safe.directory "$PWD"
         NO_CONFIGURE=1 ./autogen.sh
         if test '${{ matrix.variant }}' = jit; then
-          cpu='--enable-jit-compiler --enable-jit-fpu --enable-addressing=normal --enable-modern040-core --with-modern040-profile=aranym-modern040-beta1 --with-modern040-library=/tmp/modern040/libmodern040.a'
+          cpu='--enable-jit-compiler --enable-jit-fpu --enable-addressing=normal --enable-modern040-core --enable-modern040-upgrade --with-modern040-library=/tmp/modern040/libmodern040.a'
         else
           cpu='--disable-jit-compiler'
         fi
@@ -189,6 +189,18 @@ jobs:
         if (Test-Path 'HKLM:\SOFTWARE\WOW6432Node\ARAnyM') { throw 'Settings went to the 32-bit registry view' }
         & "$dir\aranym.exe" --midi-list
         if ($LASTEXITCODE -ne 0) { throw 'Installed MIDI listing failed' }
+        # start it as the Start menu shortcut does: no arguments, a real window,
+        # the configuration the installer wrote
+        $log = Join-Path $env:RUNNER_TEMP 'aranym-start.txt'
+        $process = Start-Process -FilePath "$dir\aranym.exe" -WorkingDirectory $dir -PassThru -RedirectStandardError $log -RedirectStandardOutput "$log.out"
+        Start-Sleep 15
+        $running = -not $process.HasExited
+        if ($running) { Stop-Process $process -Force }
+        Get-Content $log
+        $text = Get-Content $log -Raw
+        if ($text -notmatch "Using config file: '.*[\\/]aranym[\\/]config'") { throw 'The installed build does not use %USERPROFILE%\aranym\config' }
+        if ($text -match 'No operating system found') { throw 'The installed build found no EmuTOS image' }
+        if (-not $running) { throw "The installed build exited after starting ($($process.ExitCode))" }
         python tests/macos-slirp/run.py --windows-emulator "$dir/aranym.exe" --firmware "$dir/aranym/emutos-aranym.img" --architecture x86_64 --require-jit --fpu-jit --output build/windows-evidence/installed-network
         if ($LASTEXITCODE -ne 0) { throw 'Installed JIT SLIRP test failed' }
         # an upgrade finds the previous installation and keeps the user's configuration
