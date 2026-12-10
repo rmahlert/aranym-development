@@ -7,7 +7,7 @@ name: Build
 
 on:
   push:
-    branches: [master]
+    branches: [master, slirp-ci]
     tags: ['ARANYM_*']
   pull_request:
   workflow_dispatch:
