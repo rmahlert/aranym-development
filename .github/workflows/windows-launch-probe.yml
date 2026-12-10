@@ -1,0 +1,62 @@
+name: Windows launch probe
+on:
+  push:
+    branches: [probe-windows-launch]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aranym-windows-x86_64-cygwin-setup-aad342bdf212626f6dabfe23996de2e958003d65
+          run-id: 47736972103
+          github-token: ${{ github.token }}
+          path: setup
+      - name: Install and launch with a real window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save("$env:GITHUB_WORKSPACE\probe\$name.png")
+          }
+          New-Item -ItemType Directory probe | Out-Null
+          $setup = (Get-ChildItem setup\*.exe)[0].FullName
+          $dir = 'C:\ARAnyMProbe'
+          Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
+          Get-ChildItem -Recurse $dir | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300
+          "--- user config ---"
+          Get-Content "$env:USERPROFILE\aranym\config" -ErrorAction SilentlyContinue
+          foreach ($variant in 'default', 'software-render') {
+            "===== $variant ====="
+            Remove-Item Env:SDL_RENDER_DRIVER -ErrorAction SilentlyContinue
+            if ($variant -eq 'software-render') { $env:SDL_RENDER_DRIVER = 'software' }
+            $wd = "$env:GITHUB_WORKSPACE\probe\$variant"
+            New-Item -ItemType Directory $wd | Out-Null
+            $start = Get-Date
+            $p = Start-Process "$dir\aranym.exe" -WorkingDirectory $wd -PassThru `
+              -RedirectStandardOutput "$wd\stdout.txt" -RedirectStandardError "$wd\stderr.txt"
+            Start-Sleep 4; Shot "$variant-4s"
+            Start-Sleep 16; Shot "$variant-20s"
+            if ($p.HasExited) { "EXITED with code {0} (0x{0:X8})" -f $p.ExitCode }
+            else { "STILL RUNNING after 20 s"; Stop-Process $p -Force }
+            "--- stdout ---"; Get-Content "$wd\stdout.txt"
+            "--- stderr ---"; Get-Content "$wd\stderr.txt"
+            Get-ChildItem $wd -Filter *.stackdump | ForEach-Object { "--- $($_.Name) ---"; Get-Content $_.FullName }
+            "--- events ---"
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$start} -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -in 'Application Error','Windows Error Reporting','Application Hang' } |
+              Format-List TimeCreated, ProviderName, Message | Out-String -Width 300
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-launch-probe
+          path: probe/
