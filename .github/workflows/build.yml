@@ -121,7 +121,7 @@ jobs:
     needs: [linux, windows, macos]
     # publish whatever was built, unless a required build failed
     if: >-
-      !cancelled() && github.event_name == 'push' &&
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' &&
       needs.linux.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     permissions:
