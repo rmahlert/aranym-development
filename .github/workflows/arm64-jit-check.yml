@@ -43,13 +43,18 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: brew install autoconf automake pkg-config sdl2 jpeg-turbo
+      - run: brew install autoconf automake pkg-config jpeg-turbo
+      - name: SDL2 framework, as upstream's build-macos.sh
+        run: |
+          curl -sSfL -o SDL2.dmg https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.dmg
+          mnt=$(mktemp -d); hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mnt" SDL2.dmg
+          sudo cp -R "$mnt"/*.framework /Library/Frameworks/; hdiutil detach -quiet "$mnt"
       - name: Build the JIT with FPU JIT
         run: |
           B=$(brew --prefix)
           NO_CONFIGURE=1 ./autogen.sh
           mkdir build-jit && cd build-jit
-          ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-I$B/include -I$(brew --prefix jpeg-turbo)/include" LDFLAGS="-L$B/lib -L$(brew --prefix jpeg-turbo)/lib" || { tail -80 config.log; exit 1; }
+          FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -L$B/lib" || { tail -80 config.log; exit 1; }
           make -j"$(sysctl -n hw.ncpu)"
       - name: Boot EmuTOS with the JIT
         run: |
