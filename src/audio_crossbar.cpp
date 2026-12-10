@@ -73,9 +73,10 @@ void CROSSBAR::Clock::advance()
 }
 
 CROSSBAR::CROSSBAR(memptr addr, uint32 size) : BASE_IO(addr, size),
-    pcm_read(0), pcm_write(0), conversion_valid(false), servicing(false)
+    pcm_read(0), pcm_write(0), conversion(conversion_space.cvt),
+    conversion_valid(false), servicing(false)
 {
-    std::memset(&conversion, 0, sizeof(conversion));
+    std::memset(&conversion_space, 0, sizeof(conversion_space));
     if (host && host->audio.obtained.freq > 0 && host->audio.obtained.channels > 0 &&
         SDL_BuildAudioCVT(&conversion, AUDIO_S16SYS, 2, host->audio.obtained.freq,
             host->audio.obtained.format, host->audio.obtained.channels,

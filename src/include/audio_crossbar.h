@@ -22,6 +22,7 @@
 #define CROSSBAR_H
 #include "icio.h"
 #include "SDL_compat.h"
+#include "audio_conv.h"
 #include <atomic>
 #include <stdint.h>
 #include <vector>
@@ -38,7 +39,8 @@ class CROSSBAR : public BASE_IO {
     static const unsigned QUEUE_SIZE = 4096;
     Frame pcm[QUEUE_SIZE];
     std::atomic<unsigned> pcm_read, pcm_write;
-    SDL_AudioCVT conversion;
+    AudioCVTSpace conversion_space;  // room for the DLL's layout, see audio_conv.h
+    SDL_AudioCVT &conversion;
     std::vector<uint8> conversion_buffer;
     bool conversion_valid, servicing, playback_was_active, clocks_dirty;
     uint64_t last_ns;
