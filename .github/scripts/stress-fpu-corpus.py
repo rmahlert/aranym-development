@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # CI only: run the FPU corpus guest repeatedly under gdb and report host crashes.
 import subprocess, sys, tempfile, pathlib, collections
-emu, rom, jit, runs = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+emu, rom, jit, runs = str(pathlib.Path(sys.argv[1]).resolve()), str(pathlib.Path(sys.argv[2]).resolve()), sys.argv[3], int(sys.argv[4])
 here = pathlib.Path(__file__).resolve().parents[2]
 body = bytes.fromhex((here / 'tests/arm-fpu/fixtures/FPU.hex').read_text())
 stats = collections.Counter()

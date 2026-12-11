@@ -89,20 +89,28 @@ jobs:
           mkdir build-jit && cd build-jit
           FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -Wl,-rpath,/Library/Frameworks -L$B/lib" || { tail -80 config.log; exit 1; }
           make -j"$(sysctl -n hw.ncpu)"
+      - name: Complete the app bundle (EmuTOS, SDL2)
+        run: |
+          APP=build-jit/src/ARAnyM.app
+          cp data/emutos-aranym.img $APP/Contents/Resources/
+          mkdir -p $APP/Contents/Frameworks
+          cp -R /Library/Frameworks/SDL2.framework $APP/Contents/Frameworks/
+          install_name_tool -add_rpath @executable_path/../Frameworks $APP/Contents/MacOS/aranym || true
+          codesign --force --deep --sign - $APP
       - name: Boot probe (pty, so output is not lost)
         run: |
           mkdir -p home/.aranym
           printf '[GLOBAL]\nEmuTOS = %s/data/emutos-aranym.img\nFastRAM = 16\n[JIT]\nJIT = Yes\nJITFPU = Yes\n' "$PWD" > home/.aranym/config
-          ( HOME=$PWD/home SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy script -q boot.log build-jit/src/aranym ) &
-          sleep 20; pkill -f build-jit/src/aranym || true; sleep 2
+          ( HOME=$PWD/home SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy script -q boot.log build-jit/src/ARAnyM.app/Contents/MacOS/aranym ) &
+          sleep 20; pkill -f MacOS/aranym || true; sleep 2
           cat boot.log
           grep -q 'EmuTOS version' boot.log
       - name: Guest tests with the JIT and FPU JIT
         if: always()
-        run: python3 tests/arm64-guest/run.py --fpu-jit --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/arm64-guest
+        run: python3 tests/arm64-guest/run.py --fpu-jit --app build-jit/src/ARAnyM.app --output results/arm64-guest
       - name: FPU JIT comparison against the interpreter
         if: always()
-        run: python3 tests/arm-fpu/run.py --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/arm-fpu
+        run: python3 tests/arm-fpu/run.py --app build-jit/src/ARAnyM.app --output results/arm-fpu
       - uses: actions/upload-artifact@v4
         if: always()
         with:
