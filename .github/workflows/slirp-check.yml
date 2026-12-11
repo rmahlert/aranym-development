@@ -43,6 +43,13 @@ jobs:
           mkdir build && cd build
           FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-slirp CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -Wl,-rpath,/Library/Frameworks -L$B/lib" || { tail -60 config.log; exit 1; }
           make -j"$(sysctl -n hw.ncpu)"
+      - name: Boot probe (pty, so output is not lost)
+        run: |
+          mkdir -p home/.aranym
+          printf '[GLOBAL]\nEmuTOS = %s/data/emutos-aranym.img\nFastRAM = 16\n[ETH0]\nType = slirp\n' "$PWD" > home/.aranym/config
+          ( HOME=$PWD/home SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy script -q boot.log build/src/aranym ) &
+          sleep 20; pkill -f build/src/aranym || true; sleep 2
+          cat boot.log
       - run: python3 tests/slirp/run.py --emulator build/src/aranym --firmware data/emutos-aranym.img --output results
       - uses: actions/upload-artifact@v4
         if: always()
