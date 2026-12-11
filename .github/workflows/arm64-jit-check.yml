@@ -39,6 +39,39 @@ jobs:
           path: |
             results/
             build-jit/config.log
+  stress:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04-arm, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake build-essential pkg-config libsdl2-dev libjpeg-dev zlib1g-dev libusb-1.0-0-dev libudev-dev python3 gdb
+      - name: Build JIT, interpreter and upstream master with symbols
+        run: |
+          git worktree add ../up f25bb95c
+          for d in jit int; do mkdir b-$d; done
+          NO_CONFIGURE=1 ./autogen.sh
+          (cd b-jit && ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CXXFLAGS="-O2 -g" CFLAGS="-O2 -g" && make -j"$(nproc)")
+          (cd b-int && ../configure --enable-sdl2 --disable-opengl CXXFLAGS="-O2 -g" CFLAGS="-O2 -g" && make -j"$(nproc)")
+          (cd ../up && NO_CONFIGURE=1 ./autogen.sh && mkdir b && cd b && ../configure --enable-sdl2 --disable-opengl CXXFLAGS="-O2 -g" CFLAGS="-O2 -g" && make -j"$(nproc)")
+      - name: JIT build, JIT off
+        if: always()
+        run: python3 .github/scripts/stress-fpu-corpus.py b-jit/src/aranym $PWD/data/emutos-aranym.img No 25
+      - name: Interpreter build
+        if: always()
+        run: python3 .github/scripts/stress-fpu-corpus.py b-int/src/aranym $PWD/data/emutos-aranym.img No 25
+      - name: Upstream master interpreter
+        if: always()
+        run: python3 .github/scripts/stress-fpu-corpus.py ../up/b/src/aranym $PWD/data/emutos-aranym.img No 25
+      - name: JIT build, JIT on
+        if: always()
+        run: python3 .github/scripts/stress-fpu-corpus.py b-jit/src/aranym $PWD/data/emutos-aranym.img Yes 25
   macos:
     runs-on: macos-15
     steps:
@@ -56,11 +89,22 @@ jobs:
           mkdir build-jit && cd build-jit
           FRAMEWORK_SEARCH_PATHS=/Library/Frameworks ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-arm64-jit --enable-jit-fpu CPPFLAGS="-F/Library/Frameworks -I$B/include" LDFLAGS="-F/Library/Frameworks -Wl,-rpath,/Library/Frameworks -L$B/lib" || { tail -80 config.log; exit 1; }
           make -j"$(sysctl -n hw.ncpu)"
-      - name: Boot EmuTOS with the JIT
+      - name: Boot probe (pty, so output is not lost)
         run: |
           mkdir -p home/.aranym
           printf '[GLOBAL]\nEmuTOS = %s/data/emutos-aranym.img\nFastRAM = 16\n[JIT]\nJIT = Yes\nJITFPU = Yes\n' "$PWD" > home/.aranym/config
-          HOME=$PWD/home SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ARANYM_ARM64_JIT_DIAGNOSTICS=1 build-jit/src/aranym > boot.log 2>&1 &
-          pid=$!; sleep 25; kill $pid || { cat boot.log; echo 'exited early'; exit 1; }
+          ( HOME=$PWD/home SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy script -q boot.log build-jit/src/aranym ) &
+          sleep 20; pkill -f build-jit/src/aranym || true; sleep 2
           cat boot.log
-          grep -q 'EmuTOS' boot.log
+          grep -q 'EmuTOS version' boot.log
+      - name: Guest tests with the JIT and FPU JIT
+        if: always()
+        run: python3 tests/arm64-guest/run.py --fpu-jit --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/arm64-guest
+      - name: FPU JIT comparison against the interpreter
+        if: always()
+        run: python3 tests/arm-fpu/run.py --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/arm-fpu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm64-jit-macos
+          path: results/
