@@ -62,7 +62,8 @@ jobs:
       - name: Diagnose a failing probe
         if: failure()
         run: |
-          uname -r; cat /proc/sys/vm/mmap_min_addr /proc/sys/kernel/randomize_va_space /proc/sys/vm/mmap_rnd_bits
+          set +e
+          uname -r; cat /proc/sys/vm/mmap_min_addr /proc/sys/kernel/randomize_va_space
           grep -m1 "model name" /proc/cpuinfo; grep -m1 flags /proc/cpuinfo
           python3 tests/jit-hardware-probe/run.py --strict-frame --runner "gdb -q -batch -ex 'set disable-randomization off' -ex 'handle SIGSEGV nostop noprint pass' -ex run -ex bt -ex 'info registers' -ex 'x/6i \$pc' -ex 'info proc mappings' --args" --emulator build-m040/src/aranym --firmware data/emutos-aranym.img --output results/diag || true
           cat results/diag/cache0-nop.log || true
