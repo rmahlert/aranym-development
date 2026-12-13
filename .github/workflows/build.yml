@@ -7,7 +7,7 @@ name: Build
 
 on:
   push:
-    branches: [master]
+    branches: [master, falcon-dsp-ci]
     tags: ['ARANYM_*']
   pull_request:
   workflow_dispatch:
@@ -120,7 +120,7 @@ jobs:
     needs: [linux, windows, macos]
     # publish whatever was built, unless a required build failed
     if: >-
-      !cancelled() && github.event_name == 'push' &&
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' &&
       needs.linux.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     permissions:

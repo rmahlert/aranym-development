@@ -1,0 +1,58 @@
+name: DSP check
+on:
+  push:
+    branches: [falcon-dsp-ci]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, cxx: g++, cc: gcc}
+          - {runner: ubuntu-24.04, cxx: g++, cc: gcc}
+          - {runner: ubuntu-24.04, cxx: clang++, cc: clang}
+          - {runner: ubuntu-24.04-arm, cxx: g++, cc: gcc}
+    runs-on: ${{ matrix.runner }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake build-essential clang pkg-config libsdl2-dev libjpeg-dev zlib1g-dev libusb-1.0-0-dev libudev-dev python3
+      - name: DSP core alone
+        run: tests/dsp/run.sh "$RUNNER_TEMP/dsp-unit"
+      - name: Build with the JIT compiler
+        run: |
+          NO_CONFIGURE=1 ./autogen.sh
+          mkdir build-jit && cd build-jit
+          ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-jit-fpu || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: Build the interpreter
+        run: |
+          mkdir build-int && cd build-int
+          ../configure --enable-sdl2 --disable-opengl || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: Build with the full MMU
+        run: |
+          mkdir build-mmu && cd build-mmu
+          ../configure --enable-sdl2 --disable-opengl --enable-fullmmu || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: Build without DSP emulation
+        run: |
+          mkdir build-nodsp && cd build-nodsp
+          ../configure --enable-sdl2 --disable-opengl --disable-dsp || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: DSP guest, JIT build
+        run: python3 tests/dsp/run.py --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/jit
+      - name: DSP guest, interpreter build
+        run: python3 tests/dsp/run.py --no-jit --emulator build-int/src/aranym --firmware data/emutos-aranym.img --output results/int
+      - name: DSP guest, full MMU build
+        run: python3 tests/dsp/run.py --no-jit --emulator build-mmu/src/aranym --firmware data/emutos-aranym.img --output results/mmu
+      - name: Results
+        if: always()
+        run: |
+          for f in results/*/*; do echo "== $f"; cat "$f"; done 2>/dev/null | cut -c1-300 || true
