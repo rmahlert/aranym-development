@@ -1,0 +1,68 @@
+name: modern040 check
+on:
+  push:
+    branches: [modern040-x86-ci]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, cxx: g++}
+          - {runner: ubuntu-24.04, cxx: g++}
+          - {runner: ubuntu-24.04, cxx: clang++}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake build-essential clang pkg-config libsdl2-dev libjpeg-dev zlib1g-dev libusb-1.0-0-dev libudev-dev python3
+      - name: WinUAE at the pinned commit
+        run: |
+          git init -q "$RUNNER_TEMP/WinUAE"
+          cd "$RUNNER_TEMP/WinUAE"
+          git remote add origin https://github.com/tonioni/WinUAE.git
+          git fetch -q --depth 1 origin d82bc2549f27943d11dc59482d5388daf1c0f337
+          git checkout -q FETCH_HEAD
+      - name: Build the 68040 core library
+        run: python3 tools/build-modern040-library.py --upstream "$RUNNER_TEMP/WinUAE" --output "$RUNNER_TEMP/modern040" --cxx ${{ matrix.cxx }}
+      - name: Build the modern040 core with JIT and FPU JIT
+        run: |
+          NO_CONFIGURE=1 ./autogen.sh
+          mkdir build-m040 && cd build-m040
+          ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-jit-fpu --enable-modern040-core --with-modern040-library="$RUNNER_TEMP/modern040/libmodern040.a" || { tail -80 config.log; exit 1; }
+          grep -q -- '-DMODERN040_CORE' Makefile
+          make -j"$(nproc)"
+      - name: Build the classic JIT (unchanged default)
+        run: |
+          mkdir build-jit && cd build-jit
+          ../configure --enable-sdl2 --disable-opengl --enable-jit-compiler --enable-jit-fpu || { tail -80 config.log; exit 1; }
+          ! grep -q -- '-DMODERN040' Makefile
+          make -j"$(nproc)"
+      - name: Build the interpreter (unchanged default)
+        run: |
+          mkdir build-int && cd build-int
+          ../configure --enable-sdl2 --disable-opengl || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: Build with the full MMU (unchanged)
+        run: |
+          mkdir build-mmu && cd build-mmu
+          ../configure --enable-sdl2 --disable-opengl --enable-fullmmu || { tail -80 config.log; exit 1; }
+          make -j"$(nproc)"
+      - name: Hardware probe, bus error frames
+        run: python3 tests/jit-hardware-probe/run.py --strict-frame --emulator build-m040/src/aranym --firmware data/emutos-aranym.img --output results/hardware-probe
+      - name: FPU JIT against SoftFloat, CPU regression
+        run: python3 tests/fpu-jit/run.py --cpu-regression --emulator build-m040/src/aranym --firmware data/emutos-aranym.img --output results/fpu-jit
+      - name: Hardware probe on the interpreter build
+        run: |
+          python3 tests/jit-hardware-probe/run.py --strict-frame --emulator build-int/src/aranym --firmware data/emutos-aranym.img --output results/hardware-probe-int || true
+          grep -a -h "PASS\|FAIL" results/hardware-probe-int/*.log | head -20 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modern040-${{ matrix.runner }}-${{ matrix.cxx }}
+          path: |
+            results/
+            build-m040/config.log
