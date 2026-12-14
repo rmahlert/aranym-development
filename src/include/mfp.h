@@ -92,6 +92,7 @@ public:
 	void setTimerAInput(bool high, std::uint64_t when_ns);
 	void setTimerBInput(bool high, std::uint64_t when_ns);
 	bool irq_asserted() const;
+	std::uint64_t busy_timer_deadline_ns() const;
 
 private:
 	void set_active_edge(uint8 value);

@@ -337,6 +337,9 @@ void MFP::handleWrite(memptr addr, uint8 value) {
 			break;
 	};
 	update_irq();
+	/* An end of interrupt may let a held-back clock go on (see doInterrupt). */
+	if (peripheral_clock_lagging())
+		TriggerInternalIRQ();
 }
 
 /*
@@ -416,6 +419,19 @@ void MFP::IRQ(int int_level, int count)
     update_irq();
 }
 
+/* When the next timer runs out whose last interrupt is still pending or in
+   service: from then on the interrupts of that timer would merge. */
+std::uint64_t MFP::busy_timer_deadline_ns() const
+{
+    auto deadline = std::numeric_limits<std::uint64_t>::max();
+    const unsigned busy = irq_enable & irq_mask & (irq_pending | irq_inservice);
+    if (busy & (1u << 13)) deadline = std::min(deadline, A.next_deadline_ns());
+    if (busy & (1u << 8)) deadline = std::min(deadline, B.next_deadline_ns());
+    if (busy & (1u << 5)) deadline = std::min(deadline, C.next_deadline_ns());
+    if (busy & (1u << 4)) deadline = std::min(deadline, D.next_deadline_ns());
+    return deadline;
+}
+
 bool MFP::irq_asserted() const
 {
     const unsigned pending = irq_pending & irq_mask & irq_enable;
@@ -447,6 +463,7 @@ int MFP::doInterrupt()
         if (vr & MFP_VR_SEI)
             irq_inservice |= bit;
         update_irq();
+        peripheral_clock_interrupt_taken();
         return (vr & MFP_VR_VECTOR) | level;
     }
     update_irq();
