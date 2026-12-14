@@ -35,6 +35,7 @@
 #include "dlgKeyboard.h"
 #include "dlgNetwork.h"
 #include "dlgMidi.h"
+#include "dlgDsp.h"
 #include "dlgPartition.h"
 #include "dlgHotkeys.h"
 #include "dlgDisk.h"
@@ -186,6 +187,9 @@ int DlgMain::processDialog(void)
 			break;
 		case MIDI:
 			SDLGui_Open(DlgMidiOpen());
+			break;
+		case DSPSETUP:
+			SDLGui_Open(DlgDspOpen());
 			break;
 		case PARTITIONS:
 			SDLGui_Open(DlgPartitionOpen());

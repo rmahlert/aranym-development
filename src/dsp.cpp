@@ -9,6 +9,7 @@
 #include "memory-uae.h"
 #include "dsp.h"
 #include "peripheral_clock.h"
+#include "parameters.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -69,7 +70,7 @@ static void dsp_host_irq(int asserted)
 #endif
 
 DSP::DSP(memptr address, uint32 size) : BASE_IO(address, size),
-	servicing(false), last_ns(0), clock_fraction(0), ssi_rx_request(NULL), ssi_tx_frame(NULL), ssi_opaque(NULL)
+	servicing(false), emulated(false), last_ns(0), clock_fraction(0), ssi_rx_request(NULL), ssi_tx_frame(NULL), ssi_opaque(NULL)
 {
 	dsp_owner = this;
 	const char *trace = std::getenv("ARANYM_DSP_TRACE");
@@ -92,13 +93,16 @@ void DSP::reset()
 	last_ns = peripheral_clock_now_ns();
 	clock_fraction = 0;
 #if DSP_EMULATION
+	/* The setting takes effect here, so a change applies at the next reboot. */
+	emulated = bx_options.dsp.enabled;
 	dsp_core_reset();
+	if (!emulated) TriggerDSP(false);
 #endif
 }
 void DSP::service(uint64_t now_ns)
 {
 	if (servicing) return;
-	if (now_ns < last_ns) {
+	if (now_ns < last_ns || !emulated) {
 		last_ns = now_ns;
 		clock_fraction = 0;
 #if DSP_EMULATION
@@ -116,12 +120,14 @@ void DSP::service(uint64_t now_ns)
 	servicing = true;
 	dsp56k_run_cycles(cycles);
 	servicing = false;
+#else
+	(void)elapsed;
 #endif
 }
 uint64_t DSP::next_deadline_ns() const
 {
 #if DSP_EMULATION
-	if (!dsp_core.running ||
+	if (!emulated || !dsp_core.running ||
 	    (dsp_core.halt_state == DSP_HALT_STOP && !dsp_core.stop_delay_cycles) ||
 	    (dsp_core.halt_state == DSP_HALT_WAIT && !dsp56k_interrupt_pending()))
 		return std::numeric_limits<uint64_t>::max();
@@ -132,85 +138,102 @@ uint64_t DSP::next_deadline_ns() const
 	return std::numeric_limits<uint64_t>::max();
 #endif
 }
+bool DSP::present() const
+{
+#if DSP_EMULATION
+	return emulated;
+#else
+	return true;	/* the host port reads as $ff, as before */
+#endif
+}
 void DSP::exec_insts(int count)
 {
 #if DSP_EMULATION
-	while (count-- > 0 && dsp_core.running && dsp_core.halt_state == DSP_HALT_NONE)
+	while (emulated && count-- > 0 && dsp_core.running && dsp_core.halt_state == DSP_HALT_NONE)
 		dsp56k_execute_instruction();
 #else
 	(void)count;
 #endif
 }
+/*
+ * A switched-off DSP is absent (see present()), so the guest never gets
+ * here; a build without DSP emulation reads $ff and ignores writes.
+ */
 uint8 DSP::handleRead(memptr address)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	return dsp_core_read_host(static_cast<int>(address - getHWoffset()));
-#else
-	return 0xff;
+	if (emulated)
+		return dsp_core_read_host(static_cast<int>(address - getHWoffset()));
 #endif
+	(void)address;
+	return 0xff;
 }
 uint16 DSP::handleReadW(memptr address)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	const int offset = static_cast<int>(address - getHWoffset());
-	const uint16 high = dsp_core_read_host(offset);
-	return (high << 8) | dsp_core_read_host(offset + 1);
-#else
+	if (emulated) {
+		const int offset = static_cast<int>(address - getHWoffset());
+		const uint16 high = dsp_core_read_host(offset);
+		return (high << 8) | dsp_core_read_host(offset + 1);
+	}
+#endif
 	(void)address;
 	return 0xffff;
-#endif
 }
 uint32 DSP::handleReadL(memptr address)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	const int offset = static_cast<int>(address - getHWoffset());
-	uint32 value = 0;
-	for (int byte = 0; byte < 4; ++byte)
-		value = (value << 8) | dsp_core_read_host(offset + byte);
-	return value;
-#else
+	if (emulated) {
+		const int offset = static_cast<int>(address - getHWoffset());
+		uint32 value = 0;
+		for (int byte = 0; byte < 4; ++byte)
+			value = (value << 8) | dsp_core_read_host(offset + byte);
+		return value;
+	}
+#endif
 	(void)address;
 	return 0xffffffffu;
-#endif
 }
 void DSP::handleWrite(memptr address, uint8 value)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	dsp_core_write_host(static_cast<int>(address - getHWoffset()), value);
-#else
-	(void)address; (void)value;
+	if (emulated)
+		dsp_core_write_host(static_cast<int>(address - getHWoffset()), value);
 #endif
+	(void)address; (void)value;
 }
 void DSP::handleWriteW(memptr address, uint16 value)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	const int offset = static_cast<int>(address - getHWoffset());
-	dsp_core_write_host(offset, value >> 8);
-	dsp_core_write_host(offset + 1, value);
-#else
-	(void)address; (void)value;
+	if (emulated) {
+		const int offset = static_cast<int>(address - getHWoffset());
+		dsp_core_write_host(offset, value >> 8);
+		dsp_core_write_host(offset + 1, value);
+	}
 #endif
+	(void)address; (void)value;
 }
 void DSP::handleWriteL(memptr address, uint32 value)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	const int offset = static_cast<int>(address - getHWoffset());
-	for (int byte = 0; byte < 4; ++byte)
-		dsp_core_write_host(offset + byte, value >> (24 - byte * 8));
-#else
-	(void)address; (void)value;
+	if (emulated) {
+		const int offset = static_cast<int>(address - getHWoffset());
+		for (int byte = 0; byte < 4; ++byte)
+			dsp_core_write_host(offset + byte, value >> (24 - byte * 8));
+	}
 #endif
+	(void)address; (void)value;
 }
 bool DSP::host_irq_asserted() const
 {
 #if DSP_EMULATION
-	return (dsp_core.hostport[CPU_HOST_ISR] & (1u << CPU_HOST_ISR_HREQ)) != 0;
+	return emulated && (dsp_core.hostport[CPU_HOST_ISR] & (1u << CPU_HOST_ISR_HREQ)) != 0;
 #else
 	return false;
 #endif
@@ -218,7 +241,7 @@ bool DSP::host_irq_asserted() const
 bool DSP::ssi_transmit_slot_active() const
 {
 #if DSP_EMULATION
-	return dsp_core.ssi.transmit_slot_active != 0;
+	return emulated && dsp_core.ssi.transmit_slot_active != 0;
 #else
 	return false;
 #endif
@@ -236,28 +259,25 @@ void DSP::set_irqa(bool asserted)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	dsp56k_set_irq_line(DSP_INTER_IRQA, asserted);
-#else
-	(void)asserted;
+	if (emulated) dsp56k_set_irq_line(DSP_INTER_IRQA, asserted);
 #endif
+	(void)asserted;
 }
 void DSP::set_irqb(bool asserted)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	dsp56k_set_irq_line(DSP_INTER_IRQB, asserted);
-#else
-	(void)asserted;
+	if (emulated) dsp56k_set_irq_line(DSP_INTER_IRQB, asserted);
 #endif
+	(void)asserted;
 }
 void DSP::set_nmi(bool asserted)
 {
 	service(peripheral_clock_event_time_ns());
 #if DSP_EMULATION
-	dsp56k_set_irq_line(DSP_INTER_NMI, asserted);
-#else
-	(void)asserted;
+	if (emulated) dsp56k_set_irq_line(DSP_INTER_NMI, asserted);
 #endif
+	(void)asserted;
 }
 void DSP::ssi_receive_frame(uint32_t frame)
 {
@@ -267,10 +287,9 @@ void DSP::ssi_receive_frame_at(uint32_t frame, uint64_t when)
 {
 	service(when);
 #if DSP_EMULATION
-	if (dsp_core.halt_state != DSP_HALT_STOP) dsp_core_ssi_Receive_SC1(frame);
-#else
-	(void)frame;
+	if (emulated && dsp_core.halt_state != DSP_HALT_STOP) dsp_core_ssi_Receive_SC1(frame);
 #endif
+	(void)frame;
 }
 void DSP::ssi_receive_clock(uint32_t value)
 {
@@ -280,13 +299,12 @@ void DSP::ssi_receive_clock_at(uint32_t value, uint64_t when)
 {
 	service(when);
 #if DSP_EMULATION
-	if (dsp_core.halt_state != DSP_HALT_STOP) {
+	if (emulated && dsp_core.halt_state != DSP_HALT_STOP) {
 		dsp_core.ssi.received_value = value;
 		dsp_core_ssi_Receive_SC0();
 	}
-#else
-	(void)value;
 #endif
+	(void)value;
 }
 void DSP::ssi_transmit_frame(uint32_t frame)
 {
@@ -296,10 +314,9 @@ void DSP::ssi_transmit_frame_at(uint32_t frame, uint64_t when)
 {
 	service(when);
 #if DSP_EMULATION
-	if (dsp_core.halt_state != DSP_HALT_STOP) dsp_core_ssi_Receive_SC2(frame);
-#else
-	(void)frame;
+	if (emulated && dsp_core.halt_state != DSP_HALT_STOP) dsp_core_ssi_Receive_SC2(frame);
 #endif
+	(void)frame;
 }
 uint32_t DSP::ssi_transmit_clock()
 {
@@ -309,7 +326,7 @@ uint32_t DSP::ssi_transmit_clock_at(uint64_t when)
 {
 	service(when);
 #if DSP_EMULATION
-	if (dsp_core.halt_state != DSP_HALT_STOP) {
+	if (emulated && dsp_core.halt_state != DSP_HALT_STOP) {
 		dsp_core_ssi_Receive_SCK();
 		return dsp_core.ssi.transmit_value;
 	}

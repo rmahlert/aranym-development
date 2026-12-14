@@ -294,6 +294,11 @@ typedef struct {
 	bool enabled;
 } bx_audio_options_t;
 
+// DSP options
+typedef struct {
+	bool enabled;
+} bx_dsp_options_t;
+
 // Joysticks
 typedef struct {
 	int32	ikbd0;
@@ -333,6 +338,7 @@ typedef struct {
   bx_natfeat_options_t natfeats;
   bx_nfvdi_options_t	nfvdi;
   bx_audio_options_t	audio;
+  bx_dsp_options_t	dsp;
   bx_joysticks_options_t	joysticks;
   char			bootstrap_path[512];
   char			bootstrap_args[512];

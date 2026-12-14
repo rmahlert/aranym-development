@@ -19,6 +19,7 @@ public:
 	virtual void handleWrite(memptr address, uint8 value);
 	virtual void handleWriteW(memptr address, uint16 value);
 	virtual void handleWriteL(memptr address, uint32 value);
+	bool present() const;
 	void exec_insts(int count);
 	void service(uint64_t now_ns);
 	uint64_t next_deadline_ns() const;
@@ -43,6 +44,7 @@ public:
 	void ssi_transmit_request(uint32_t frame);
 private:
 	bool servicing;
+	bool emulated;	/* [DSP] Enabled, latched at reset */
 	uint64_t last_ns;
 	uint32_t clock_fraction;
 	void (*ssi_rx_request)(void *);

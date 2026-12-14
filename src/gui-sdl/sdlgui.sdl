@@ -39,7 +39,8 @@ enum MAINDLG {
 	CLOSE = 22,
 	text_hotkeys = 23,
 	HELP = 24,
-	MIDI = 25
+	MIDI = 25,
+	DSPSETUP = 26
 };
 
 static SGOBJ maindlg[] = {
@@ -69,6 +70,7 @@ static SGOBJ maindlg[] = {
 	{ SGTEXT, 0, 0, 27, 18, 22, 1, N_(" Quick Access Buttons "), 0 },
 	{ SGBUTTON, SG_SELECTABLE|SG_EXIT, 0, 3, 22, 12, 1, N_("Help"), 0 },
 	{ SGBUTTON, SG_SELECTABLE|SG_EXIT, 0, 19, 13, 18, 1, N_("MIDI"), 0 },
+	{ SGBUTTON, SG_SELECTABLE|SG_EXIT, 0, 41, 13, 18, 1, N_("DSP"), 0 },
 	{ SGTEXT, 0, 0, 1, 17, 74, 1, active_config, 0 },
 	{ -1, 0, 0, 0, 0, 0, 0, NULL, 0 }
 };

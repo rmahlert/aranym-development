@@ -1551,6 +1551,22 @@ static void presave_audio() {
 }
 
 /*************************************************************************/
+struct Config_Tag dsp_conf[]={
+	{ "Enabled", Bool_Tag, &bx_options.dsp.enabled, 0, 0},
+	{ NULL , Error_Tag, NULL, 0, 0 }
+};
+
+static void preset_dsp() {
+  bx_options.dsp.enabled = true;
+}
+
+static void postload_dsp() {
+}
+
+static void presave_dsp() {
+}
+
+/*************************************************************************/
 struct Config_Tag joysticks_conf[]={
 	{ "Ikbd0", Int_Tag, &bx_options.joysticks.ikbd0, 0, 0},
 	{ "Ikbd1", Int_Tag, &bx_options.joysticks.ikbd1, 0, 0},
@@ -1685,6 +1701,7 @@ static struct Config_Section const all_sections[] = {
 	{ "[NATFEATS]",   natfeat_conf,  false, preset_natfeat, postload_natfeat, presave_natfeat },
 	{ "[NFVDI]",      nfvdi_conf,    false, preset_nfvdi, postload_nfvdi, presave_nfvdi },
 	{ "[AUDIO]",      audio_conf,    false, preset_audio, postload_audio, presave_audio },
+	{ "[DSP]",        dsp_conf,      false, preset_dsp, postload_dsp, presave_dsp },
 	{ "[JOYSTICKS]",  joysticks_conf,false, preset_joysticks, postload_joysticks, presave_joysticks },
 	{ "[USERCONF]",   user_conf,     false, 0, 0, 0 },
 	{ "cmdline",      cmdline_conf,  false, 0, 0, 0 },

@@ -137,8 +137,12 @@ void HWReset()
 BASE_IO *getModule(memptr addr)
 {
 	for(int i=0; i<iITEMS; i++) {
-		if (arhw[i]->isMyHWRegister(addr))
+		if (arhw[i]->isMyHWRegister(addr)) {
+			/* A switched-off DSP is absent: its registers give a bus error. */
+			if (arhw[i] == dsp && !dsp->present())
+				break;
 			return arhw[i];
+		}
 	}
 	D(bug("HW register %08x not emulated", addr));
 	return NULL;

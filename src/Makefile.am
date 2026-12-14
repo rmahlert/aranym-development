@@ -225,6 +225,7 @@ aranym_SOURCES += \
 	gui-sdl/dlgKeypress.cpp gui-sdl/dlgKeypress.h \
 	gui-sdl/dlgNetwork.cpp gui-sdl/dlgNetwork.h \
 	gui-sdl/dlgMidi.cpp gui-sdl/dlgMidi.h \
+	gui-sdl/dlgDsp.cpp gui-sdl/dlgDsp.h \
 	gui-sdl/dlgOs.cpp gui-sdl/dlgOs.h \
 	gui-sdl/dlgPartition.cpp gui-sdl/dlgPartition.h \
 	gui-sdl/dlgUsb.cpp gui-sdl/dlgUsb.h \

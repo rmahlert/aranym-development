@@ -292,6 +292,15 @@ Bits = 16
 Samples = 1024
 
 
+[DSP]
+# Emulate the Falcon's DSP56001. The emulated DSP runs in real time
+# at 32 MHz once a program loads code into it, which keeps one host
+# core busy. Set to No if you don't use DSP software: the DSP is then
+# absent, as on a machine without one, and EmuTOS reports no DSP.
+# A change takes effect at the next reboot.
+Enabled = Yes
+
+
 [JOYSTICKS]
 # Joysticks settings
 #  <Atari joystick name> = <SDL joystick number>
