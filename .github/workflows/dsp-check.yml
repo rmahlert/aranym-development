@@ -1,7 +1,7 @@
-name: DSP check
+name: DSP and MIDI check
 on:
   push:
-    branches: [falcon-dsp-ci]
+    branches: [falcon-dsp-ci, falcon-midi-ci]
 permissions:
   contents: read
 jobs:
@@ -52,6 +52,12 @@ jobs:
         run: python3 tests/dsp/run.py --no-jit --emulator build-int/src/aranym --firmware data/emutos-aranym.img --output results/int
       - name: DSP guest, full MMU build
         run: python3 tests/dsp/run.py --no-jit --emulator build-mmu/src/aranym --firmware data/emutos-aranym.img --output results/mmu
+      - name: MIDI guest, JIT build
+        run: python3 tests/midi/run.py --emulator build-jit/src/aranym --firmware data/emutos-aranym.img --output results/midi-jit
+      - name: MIDI guest, interpreter build
+        run: python3 tests/midi/run.py --no-jit --emulator build-int/src/aranym --firmware data/emutos-aranym.img --output results/midi-int
+      - name: MIDI guest, full MMU build
+        run: python3 tests/midi/run.py --no-jit --emulator build-mmu/src/aranym --firmware data/emutos-aranym.img --output results/midi-mmu
       - name: Results
         if: always()
         run: |

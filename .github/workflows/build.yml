@@ -7,7 +7,7 @@ name: Build
 
 on:
   push:
-    branches: [master, falcon-dsp-ci]
+    branches: [master, falcon-dsp-ci, falcon-midi-ci]
     tags: ['ARANYM_*']
   pull_request:
   workflow_dispatch:
